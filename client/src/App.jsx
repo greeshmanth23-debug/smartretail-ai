@@ -13,13 +13,14 @@ import Salesreport from './components/salesreport';
 import Profitlossreport from './components/profitlossreport';
 import Sidebar from './components/sidebar';
 import userContext from './context';
+import Profile from './components/profile';
 
 const App = () => {
   const [name, setName] = useState(() => localStorage.getItem('name'));
   const [userid, setUserid] = useState(() => localStorage.getItem('userid'));
   const [shopname, setShopname] = useState(() => localStorage.getItem('shopname'));
   const [emailid, setEmailid] = useState(() => localStorage.getItem('emailid'));
-  const [pass, setPass] = useState(null);
+  const [pass, setPass] = useState(() => localStorage.getItem('pass'));
 
   return (
     <userContext.Provider value={{ name, setName, userid, setUserid, shopname, setShopname, emailid, setEmailid, pass, setPass }}>
@@ -39,6 +40,7 @@ const App = () => {
               <Route path="/customersreport" element={userid !== null ? <Customersreport /> : <Navigate to="/" replace />} />
               <Route path="/salesreport" element={userid !== null ? <Salesreport /> : <Navigate to="/" replace />} />
               <Route path="/profitlossreport" element={userid !== null ? <Profitlossreport /> : <Navigate to="/" replace />} />
+              <Route path="/profile" element={userid !== null ? <Profile /> : <Navigate to="/" replace />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </main>

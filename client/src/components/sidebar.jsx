@@ -18,6 +18,7 @@ const Sidebar = () => {
     localStorage.removeItem('name');
     localStorage.removeItem('shopname');
     localStorage.removeItem('emailid');
+    localStorage.removeItem('pass');
     navigate('/');
   };
 
@@ -38,6 +39,7 @@ const Sidebar = () => {
   if (location.pathname === '/inventoryreport') pageTitle = 'Inventory Report';
   if (location.pathname === '/customersreport') pageTitle = 'Customers Report';
   if (location.pathname === '/profitlossreport') pageTitle = 'Profit & Loss Report';
+  if (location.pathname === '/profile') pageTitle = 'Profile';
 
   return (
     <>
@@ -86,6 +88,13 @@ const Sidebar = () => {
             onClick={() => goTo('/reports')}
           >
             Reports
+          </button>
+          <button
+            type="button"
+            className={location.pathname === '/profile' ? 'sidebar-link active' : 'sidebar-link'}
+            onClick={() => goTo('/profile')}
+          >
+            Profile
           </button>
         </nav>
 

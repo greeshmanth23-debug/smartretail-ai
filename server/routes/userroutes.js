@@ -34,9 +34,18 @@ userRoutes.post('/login', async (req, res) => {
             return res.status(200).json({ message: 'invalidpassword', name: null, email: null, shopname: null, userid: null });
         }
 
-        return res.status(200).json({ message: 'success', name: user.username, email: user.email, shopname: user.shopname, userid: user.userid });
+        return res.status(200).json({ message: 'success', name: user.username, email: user.email, shopname: user.shopname, userid: user.userid, password: user.password });
     } catch (error) {
         return res.status(500).json({ message: 'Internal server error', name: null, email: null, shopname: null });
+    }
+});
+userRoutes.put('/update', async (req, res) => {
+    const { userid, name, shopname, emailid, pass } = req.body;
+    try {
+        const user = await userModel.findOneAndUpdate({ userid }, { $set: { username: name, shopname: shopname, email: emailid, password: pass } }, { new: true });
+        res.status(200).json({ message: 'success', user: user });
+    } catch (error) {
+        res.status(500).json({ message: 'Internal server error', user: null });
     }
 });
 

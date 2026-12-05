@@ -958,6 +958,107 @@ body {
 }
 
 /* ==========================================================================
+   Profile Page
+   ========================================================================== */
+
+.profile-page {
+  max-width: 760px;
+}
+
+.profile-card {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+
+.profile-banner {
+  background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+  color: #ffffff;
+  padding: 24px 28px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.profile-avatar {
+  width: 54px;
+  height: 54px;
+  border-radius: 999px;
+  background: #1d72f3;
+  color: #ffffff;
+  font-size: 1.35rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(29, 114, 243, 0.35);
+}
+
+.profile-banner-info h2 {
+  margin: 0 0 4px;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.profile-banner-info p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.profile-form {
+  padding: 26px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.profile-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.profile-password-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-password-wrap input {
+  flex: 1;
+}
+
+.profile-toggle-btn {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 0.84rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.profile-toggle-btn:hover {
+  background: #e2e8f0;
+  border-color: #94a3b8;
+}
+
+.profile-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+/* ==========================================================================
    Responsive Breakpoints (Laptop / Tablet / Mobile)
    ========================================================================== */
 
@@ -1049,8 +1150,14 @@ body {
   .manage-filter-bar-single,
   .billing-search-row,
   .dashboard-actions-grid,
-  .reports-grid {
+  .reports-grid,
+  .profile-form-grid {
     grid-template-columns: 1fr;
+  }
+
+  .profile-banner,
+  .profile-form {
+    padding: 20px;
   }
 
   .control-field input,

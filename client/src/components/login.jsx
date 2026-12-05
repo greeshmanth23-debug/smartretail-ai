@@ -29,6 +29,7 @@ const Login = () => {
         localStorage.setItem('name', response.data.name);
         localStorage.setItem('shopname', response.data.shopname);
         localStorage.setItem('emailid', response.data.email);
+        localStorage.setItem('pass', response.data.password);
         alert('Login successful');
         navigate('/dashboard');
       } else if (response.data.message === 'notfound') {
