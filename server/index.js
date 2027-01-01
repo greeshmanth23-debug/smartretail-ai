@@ -7,6 +7,7 @@ import productRoutes from './routes/productroutes.js';
 import customerRoutes from './routes/customerroutes.js';
 import billingRoutes from './routes/billingroutes.js';
 import analyticsRoutes from './routes/analyticsroutes.js';
+import adminRoutes from './routes/adminroutes.js';
 
 dotenv.config();
 
@@ -19,6 +20,7 @@ app.use(productRoutes);
 app.use(customerRoutes);
 app.use(billingRoutes);
 app.use(analyticsRoutes);
+app.use(adminRoutes);
 
 const MONGODB_URI = process.env.MONGODB_URI;
 

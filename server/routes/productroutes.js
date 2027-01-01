@@ -2,13 +2,15 @@ import express from 'express';
 import mongoose from 'mongoose';
 import productModel from '../models/product.js';
 import Bill from '../models/bill.js';
+import authMiddleware from '../middlewares/Authmiddleware.js';
 
 
 const productRoutes = express.Router();
 
-productRoutes.post('/addproduct', async (req, res) => {
+productRoutes.post('/addproduct', authMiddleware, async (req, res) => {
     try {
-        const { productname, productprice, productquantity, productpurchasecost, restockdate, expirydate, category, userid } = req.body;
+        const { productname, productprice, productquantity, productpurchasecost, restockdate, expirydate, category } = req.body;
+        const userid = req.userid;
         const existingProduct = await productModel.findOne({ productname, userid });
         if (existingProduct) {
             return res.status(400).json({ message: 'Product already exists' });
@@ -32,9 +34,12 @@ productRoutes.post('/addproduct', async (req, res) => {
         res.status(500).json({ message: 'Internal server error' });
     }
 });
-productRoutes.get('/getallproducts/:userid', async (req, res) => {
+productRoutes.get('/getallproducts/:userid', authMiddleware, async (req, res) => {
     try {
         const { userid } = req.params;
+        if (userid !== req.userid) {
+            return res.status(403).json({ message: 'Forbidden' });
+        }
         const products = await productModel.find({ userid });
         res.status(200).json(products);
     } catch (error) {
@@ -43,13 +48,13 @@ productRoutes.get('/getallproducts/:userid', async (req, res) => {
     }
 });
 
-productRoutes.delete('/deleteproduct/:id', async (req, res) => {
+productRoutes.delete('/deleteproduct/:id', authMiddleware, async (req, res) => {
     try {
         const { id } = req.params;
-        let deletedProduct = await productModel.findOneAndDelete({ productid: id });
+        let deletedProduct = await productModel.findOneAndDelete({ productid: id, userid: req.userid });
 
         if (!deletedProduct && mongoose.Types.ObjectId.isValid(id)) {
-            deletedProduct = await productModel.findByIdAndDelete(id);
+            deletedProduct = await productModel.findOneAndDelete({ _id: id, userid: req.userid });
         }
 
         if (!deletedProduct) {
@@ -62,9 +67,12 @@ productRoutes.delete('/deleteproduct/:id', async (req, res) => {
         res.status(500).json({ message: 'Internal server error' });
     }
 });
-productRoutes.get('/getproductsales/:userid', async (req, res) => {
+productRoutes.get('/getproductsales/:userid', authMiddleware, async (req, res) => {
     try {
         const { userid } = req.params;
+        if (userid !== req.userid) {
+            return res.status(403).json({ message: 'Forbidden' });
+        }
         const products = await productModel.find({ userid });
         const totalsales = [];
 

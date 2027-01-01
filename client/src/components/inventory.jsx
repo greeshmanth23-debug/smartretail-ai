@@ -13,7 +13,7 @@ const CATEGORIES = [
 ];
 
 const Inventory = () => {
-    const { userid } = useContext(userContext);
+    const { userid, token, handleLogout } = useContext(userContext);
     const [productname, setProductname] = useState('');
     const [productprice, setProductprice] = useState(0);
     const [productquantity, setProductquantity] = useState(0);
@@ -29,18 +29,21 @@ const Inventory = () => {
     const [endDate, setEndDate] = useState('');
 
     const getallproducts = async () => {
-        if (!userid) return;
+        if (!userid || !token) return;
         try {
-            const response = await axios.get(`http://localhost:5001/getallproducts/${userid}`);
+            const response = await axios.get(`http://localhost:5001/getallproducts/${userid}`, {
+                headers: { authorization: `Bearer ${token}` },
+            });
             setProducts(response.data);
         } catch (err) {
+            if (err.response?.status === 401) handleLogout(true);
             console.error(err);
         }
     };
 
     useEffect(() => {
         getallproducts();
-    }, [userid]);
+    }, [userid, token]);
     const submit = async (e) => {
         e.preventDefault();
         const today = new Date().toLocaleString('sv-SE');
@@ -65,6 +68,8 @@ const Inventory = () => {
                     expirydate,
                     category,
                     userid,
+                }, {
+                    headers: { authorization: `Bearer ${token}` },
                 });
                 setProductname('');
                 setProductprice(0);
@@ -76,6 +81,10 @@ const Inventory = () => {
                 await getallproducts();
                 alert('Product added successfully');
             } catch (err) {
+                if (err.response?.status === 401) {
+                    handleLogout(true);
+                    return;
+                }
                 console.error(err);
                 alert(err.response?.data?.message || 'Failed to add product');
             }
@@ -86,7 +95,9 @@ const Inventory = () => {
 
     const deleteProductFromDb = async (product) => {
         const id = product.productid || product._id;
-        await axios.delete(`http://localhost:5001/deleteproduct/${id}`);
+        await axios.delete(`http://localhost:5001/deleteproduct/${id}`, {
+            headers: { authorization: `Bearer ${token}` },
+        });
         await getallproducts();
     };
 
@@ -95,6 +106,10 @@ const Inventory = () => {
             await deleteProductFromDb(product);
             alert('Product deleted successfully');
         } catch (err) {
+            if (err.response?.status === 401) {
+                handleLogout(true);
+                return;
+            }
             console.error(err);
             alert(err.response?.data?.message || 'Failed to delete product');
         }
@@ -111,6 +126,10 @@ const Inventory = () => {
             setCategory(product.category || '');
             window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch (err) {
+            if (err.response?.status === 401) {
+                handleLogout(true);
+                return;
+            }
             console.error(err);
             alert(err.response?.data?.message || 'Failed to load product for update');
         }

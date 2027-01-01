@@ -6,13 +6,14 @@ import { useNavigate,Link } from 'react-router-dom';
 const Signup = () => {
   const [username, setUsername] = useState('');
   const [shopname, setShopname] = useState(''); 
+  const [mobilenumber, setMobilenumber] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const navigate = useNavigate();
   const handlesignup = async (e) => {
     e.preventDefault();
     try {
-      const response = await axios.post('http://localhost:5001/signup', { username, shopname, email, password });
+      const response = await axios.post('http://localhost:5001/signup', { username, shopname, mobilenumber, email, password });
       if (response.data.message === "success") {
         alert("User created successfully");
         navigate('/');
@@ -38,6 +39,9 @@ const Signup = () => {
 
           <label htmlFor="shopname">Shop Name</label>
           <input type="text" id="shopname" name="shopname" required onChange={(e) => setShopname(e.target.value)} />
+
+          <label htmlFor="mobilenumber">Mobile Number</label>
+          <input type="tel" id="mobilenumber" name="mobilenumber" required onChange={(e) => setMobilenumber(e.target.value)} />
 
           <label htmlFor="email">Email</label>
           <input type="email" id="email" name="email" required onChange={(e) => setEmail(e.target.value)} />

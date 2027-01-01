@@ -1,12 +1,14 @@
 import express from 'express';
 import mongoose from 'mongoose';
 import customerModel from '../models/customer.js';
+import authMiddleware from '../middlewares/Authmiddleware.js';
 
 const customerRoutes = express.Router();
 
-customerRoutes.post('/addcustomer', async (req, res) => {
+customerRoutes.post('/addcustomer', authMiddleware, async (req, res) => {
     try {
-        const { customername, customerphone, userid } = req.body;
+        const { customername, customerphone } = req.body;
+        const userid = req.userid;
         const existingCustomer = await customerModel.findOne({ customerphone, userid });
         if (existingCustomer) {
             return res.status(400).json({ message: 'Customer already exists' });
@@ -27,9 +29,12 @@ customerRoutes.post('/addcustomer', async (req, res) => {
     }
 });
 
-customerRoutes.get('/getallcustomers/:userid', async (req, res) => {
+customerRoutes.get('/getallcustomers/:userid', authMiddleware, async (req, res) => {
     try {
         const { userid } = req.params;
+        if (userid !== req.userid) {
+            return res.status(403).json({ message: 'Forbidden' });
+        }
         const customers = await customerModel.find({ userid });
         res.status(200).json(customers);
     } catch (error) {
@@ -38,13 +43,13 @@ customerRoutes.get('/getallcustomers/:userid', async (req, res) => {
     }
 });
 
-customerRoutes.delete('/deletecustomer/:id', async (req, res) => {
+customerRoutes.delete('/deletecustomer/:id', authMiddleware, async (req, res) => {
     try {
         const { id } = req.params;
-        let deletedCustomer = await customerModel.findOneAndDelete({ customerid: id });
+        let deletedCustomer = await customerModel.findOneAndDelete({ customerid: id, userid: req.userid });
 
         if (!deletedCustomer && mongoose.Types.ObjectId.isValid(id)) {
-            deletedCustomer = await customerModel.findByIdAndDelete(id);
+            deletedCustomer = await customerModel.findOneAndDelete({ _id: id, userid: req.userid });
         }
 
         if (!deletedCustomer) {

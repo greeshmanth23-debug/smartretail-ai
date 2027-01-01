@@ -3,7 +3,8 @@ import userContext from '../context';
 import axios from 'axios';
 
 const Profile = () => {
-    const { name, setName, userid, shopname, setShopname, emailid, setEmailid, pass, setPass } = useContext(userContext);
+    const { name, setName, userid, shopname, setShopname, emailid, setEmailid, token, handleLogout } = useContext(userContext);
+    const [newPassword, setNewPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
 
     const handlechange = async (e) => {
@@ -12,7 +13,7 @@ const Profile = () => {
         const trimmedName = (name || '').trim();
         const trimmedShopname = (shopname || '').trim();
         const trimmedEmail = (emailid || '').trim().toLowerCase();
-        const passwordValue = pass || '';
+        const passwordValue = newPassword;
 
         if (!trimmedName || trimmedName.length < 2) {
             alert('Full name must be at least 2 characters');
@@ -23,34 +24,42 @@ const Profile = () => {
         } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
             alert('Please enter a valid email address');
             return;
-        } else if (/\s/.test(passwordValue)) {
+        } else if (passwordValue.length > 0 && /\s/.test(passwordValue)) {
             alert('Password cannot contain spaces');
             return;
-        } else if (passwordValue.length < 6) {
+        } else if (passwordValue.length > 0 && passwordValue.length < 6) {
             alert('Password must be at least 6 characters long');
             return;
-        } else if (!/[A-Za-z]/.test(passwordValue) || !/\d/.test(passwordValue)) {
+        } else if (passwordValue.length > 0 && (!/[A-Za-z]/.test(passwordValue) || !/\d/.test(passwordValue))) {
             alert('Password must contain at least one letter and one number');
             return;
         } else {
             try {
-                await axios.put('http://localhost:5001/update', {
+                const payload = {
                     userid: userid,
                     name: trimmedName,
                     shopname: trimmedShopname,
                     emailid: trimmedEmail,
-                    pass: passwordValue,
+                };
+                if (passwordValue.length > 0) {
+                    payload.pass = passwordValue;
+                }
+                await axios.put('http://localhost:5001/update', payload, {
+                    headers: { authorization: `Bearer ${token}` },
                 });
                 setName(trimmedName);
                 setShopname(trimmedShopname);
                 setEmailid(trimmedEmail);
-                setPass(passwordValue);
+                setNewPassword('');
                 localStorage.setItem('name', trimmedName);
                 localStorage.setItem('shopname', trimmedShopname);
                 localStorage.setItem('emailid', trimmedEmail);
-                localStorage.setItem('pass', passwordValue);
                 alert('Profile updated successfully');
             } catch (err) {
+                if (err.response?.status === 401) {
+                    handleLogout(true);
+                    return;
+                }
                 alert(err.response?.data?.message || 'Error updating profile');
             }
         }
@@ -108,15 +117,14 @@ const Profile = () => {
                         </div>
 
                         <div className="control-field">
-                            <label htmlFor="profile-password">Password</label>
+                            <label htmlFor="profile-password">New Password (Optional)</label>
                             <div className="profile-password-wrap">
                                 <input
                                     id="profile-password"
                                     type={showPassword ? 'text' : 'password'}
-                                    value={pass || ''}
-                                    placeholder="Enter your password"
-                                    required
-                                    onChange={(e) => setPass(e.target.value)}
+                                    value={newPassword}
+                                    placeholder="Leave blank to keep current password"
+                                    onChange={(e) => setNewPassword(e.target.value)}
                                 />
                                 <button
                                     type="button"

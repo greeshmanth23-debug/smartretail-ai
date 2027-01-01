@@ -3,22 +3,13 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import userContext from '../context';
 
 const Sidebar = () => {
-  const { name, shopname, setUserid, setName, setShopname, setEmailid, setPass } = useContext(userContext);
+  const { name, shopname, role, handleLogout } = useContext(userContext);
   const navigate = useNavigate();
   const location = useLocation();
   const [openMenu, setOpenMenu] = useState(false);
 
-  const handleLogout = () => {
-    setUserid(null);
-    setName(null);
-    setShopname(null);
-    setEmailid(null);
-    setPass(null);
-    localStorage.removeItem('userid');
-    localStorage.removeItem('name');
-    localStorage.removeItem('shopname');
-    localStorage.removeItem('emailid');
-    localStorage.removeItem('pass');
+  const onLogoutClick = () => {
+    handleLogout(false);
     navigate('/');
   };
 
@@ -40,6 +31,7 @@ const Sidebar = () => {
   if (location.pathname === '/customersreport') pageTitle = 'Customers Report';
   if (location.pathname === '/profitlossreport') pageTitle = 'Profit & Loss Report';
   if (location.pathname === '/profile') pageTitle = 'Profile';
+  if (location.pathname === '/admin') pageTitle = 'Admin Panel';
 
   return (
     <>
@@ -54,52 +46,64 @@ const Sidebar = () => {
         </div>
 
         <nav className="sidebar-nav">
-          <button
-            type="button"
-            className={location.pathname === '/dashboard' ? 'sidebar-link active' : 'sidebar-link'}
-            onClick={() => goTo('/dashboard')}
-          >
-            Dashboard
-          </button>
-          <button
-            type="button"
-            className={location.pathname === '/billing' ? 'sidebar-link active' : 'sidebar-link'}
-            onClick={() => goTo('/billing')}
-          >
-            Billing
-          </button>
-          <button
-            type="button"
-            className={location.pathname === '/inventory' ? 'sidebar-link active' : 'sidebar-link'}
-            onClick={() => goTo('/inventory')}
-          >
-            Inventory
-          </button>
-          <button
-            type="button"
-            className={location.pathname === '/customers' ? 'sidebar-link active' : 'sidebar-link'}
-            onClick={() => goTo('/customers')}
-          >
-            Customers
-          </button>
-          <button
-            type="button"
-            className={isReportsRoute ? 'sidebar-link active' : 'sidebar-link'}
-            onClick={() => goTo('/reports')}
-          >
-            Reports
-          </button>
-          <button
-            type="button"
-            className={location.pathname === '/profile' ? 'sidebar-link active' : 'sidebar-link'}
-            onClick={() => goTo('/profile')}
-          >
-            Profile
-          </button>
+          {role === 'admin' ? (
+            <button
+              type="button"
+              className={location.pathname === '/admin' ? 'sidebar-link active' : 'sidebar-link'}
+              onClick={() => goTo('/admin')}
+            >
+              Admin Panel
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className={location.pathname === '/dashboard' ? 'sidebar-link active' : 'sidebar-link'}
+                onClick={() => goTo('/dashboard')}
+              >
+                Dashboard
+              </button>
+              <button
+                type="button"
+                className={location.pathname === '/billing' ? 'sidebar-link active' : 'sidebar-link'}
+                onClick={() => goTo('/billing')}
+              >
+                Billing
+              </button>
+              <button
+                type="button"
+                className={location.pathname === '/inventory' ? 'sidebar-link active' : 'sidebar-link'}
+                onClick={() => goTo('/inventory')}
+              >
+                Inventory
+              </button>
+              <button
+                type="button"
+                className={location.pathname === '/customers' ? 'sidebar-link active' : 'sidebar-link'}
+                onClick={() => goTo('/customers')}
+              >
+                Customers
+              </button>
+              <button
+                type="button"
+                className={isReportsRoute ? 'sidebar-link active' : 'sidebar-link'}
+                onClick={() => goTo('/reports')}
+              >
+                Reports
+              </button>
+              <button
+                type="button"
+                className={location.pathname === '/profile' ? 'sidebar-link active' : 'sidebar-link'}
+                onClick={() => goTo('/profile')}
+              >
+                Profile
+              </button>
+            </>
+          )}
         </nav>
 
         <div className="sidebar-footer">
-          <button type="button" onClick={handleLogout} className="sidebar-logout">
+          <button type="button" onClick={onLogoutClick} className="sidebar-logout">
             Logout
           </button>
         </div>

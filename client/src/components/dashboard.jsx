@@ -76,7 +76,7 @@ const formatCurrency = (val) => `₹ ${Number(val || 0).toFixed(2)}`;
 
 
 const Dashboard = () => {
-  const { name, shopname, userid } = useContext(userContext);
+  const { name, shopname, userid, token, handleLogout } = useContext(userContext);
   const navigate = useNavigate();
   const [salesData, setSalesData] = useState([]);
   const [productSalesData, setProductSalesData] = useState([]);
@@ -99,7 +99,7 @@ const Dashboard = () => {
     return weekdays;
   }
   const getweeklysales = async () => {
-    if (!userid) return;
+    if (!userid || !token) return;
     try {
       const weekdays = getweekdays();
       const weeklysales = [];
@@ -119,18 +119,23 @@ const Dashboard = () => {
   }
   const getSalesondate = async (date) => {
     try {
-      const response = await axios.get(`http://localhost:5001/sales/${userid}/${date}`);
+      const response = await axios.get(`http://localhost:5001/sales/${userid}/${date}`, {
+        headers: { authorization: `Bearer ${token}` },
+      });
       return response.data;
     } catch (err) {
+      if (err.response?.status === 401) handleLogout(true);
       console.error(err);
       return [];
     }
   };
   const getallproductsales = async () => {
-    if (!userid) return;
+    if (!userid || !token) return;
     try {
       const allproductsales = [];
-      const products = await axios.get(`http://localhost:5001/getproducts/${userid}`);
+      const products = await axios.get(`http://localhost:5001/getproducts/${userid}`, {
+        headers: { authorization: `Bearer ${token}` },
+      });
       for (const product of products.data) {
         const productsales = await getproductsales(product.id);
         let totalsold = 0;
@@ -141,40 +146,50 @@ const Dashboard = () => {
       }
       setProductSalesData(allproductsales);
     } catch (err) {
+      if (err.response?.status === 401) handleLogout(true);
       console.error(err);
     }
   }
 
   const getproductsales = async (productid) => {
     try {
-      const response = await axios.get(`http://localhost:5001/productsales/${userid}/${productid}`);
+      const response = await axios.get(`http://localhost:5001/productsales/${userid}/${productid}`, {
+        headers: { authorization: `Bearer ${token}` },
+      });
       return response.data;
     } catch (err) {
+      if (err.response?.status === 401) handleLogout(true);
       console.error(err);
       return [];
     }
   }
 
   const getproductwiseprofit = async () => {
-    if (!userid) return;
+    if (!userid || !token) return;
     try {
       const list = [];
-      const response = await axios.get(`http://localhost:5001/getproductsales/${userid}`);
+      const response = await axios.get(`http://localhost:5001/getproductsales/${userid}`, {
+        headers: { authorization: `Bearer ${token}` },
+      });
       for (const point of response.data) {
         list.push({ name: point.productname, profit: point.revenue - point.purchasecost });
       }
       setProductProfitData(list);
     }
     catch (err) {
+      if (err.response?.status === 401) handleLogout(true);
       console.error(err);
     }
   }
   const getinventoryvalue = async () => {
-    if (!userid) return;
+    if (!userid || !token) return;
     try {
-      const response = await axios.get(`http://localhost:5001/productanalytics/${userid}`);
+      const response = await axios.get(`http://localhost:5001/productanalytics/${userid}`, {
+        headers: { authorization: `Bearer ${token}` },
+      });
       setInventoryValue(response.data?.data || []);
     } catch (err) {
+      if (err.response?.status === 401) handleLogout(true);
       console.error(err);
     }
   }
@@ -183,7 +198,7 @@ const Dashboard = () => {
     getallproductsales();
     getproductwiseprofit();
     getinventoryvalue();
-  }, [userid]);
+  }, [userid, token]);
 
   const totalWeeklySales = salesData.reduce((acc, item) => acc + (Number(item.sum) || 0), 0);
   const totalUnitsSold = productSalesData.reduce((acc, item) => acc + (Number(item.totalsold) || 0), 0);

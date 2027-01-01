@@ -6,25 +6,28 @@ import { downloadReportPdf } from '../utils/downloadPdf';
 
 const Profitlossreport = () => {
     const [totalsales, setTotalsales] = useState([]);
-    const { userid } = useContext(userContext);
+    const { userid, token, handleLogout } = useContext(userContext);
     const [query, setquery] = useState("");
     const navigate = useNavigate();
 
     const getproductsales = async (userid) => {
-        if (!userid) return;
+        if (!userid || !token) return;
         try {
-            const response = await axios.get(`http://localhost:5001/getproductsales/${userid}`);
+            const response = await axios.get(`http://localhost:5001/getproductsales/${userid}`, {
+                headers: { authorization: `Bearer ${token}` },
+            });
             if (response.data) {
                 setTotalsales(response.data);
             }
         } catch (err) {
+            if (err.response?.status === 401) handleLogout(true);
             console.error(err);
         }
     };
 
     useEffect(() => {
         getproductsales(userid);
-    }, [userid]);
+    }, [userid, token]);
     const filteredproductsales = query ? totalsales.filter((sale) => sale.productname.toLowerCase().trim().includes(query.toLowerCase().trim())) : totalsales;
 
     const handleDownloadPdf = () => {

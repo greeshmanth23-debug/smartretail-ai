@@ -5,7 +5,7 @@ import userContext from '../context';
 import { downloadReportPdf, formatDateFilterSubtitle } from '../utils/downloadPdf';
 
 const Salesreport = () => {
-    const { userid } = useContext(userContext);
+    const { userid, token, handleLogout } = useContext(userContext);
     const navigate = useNavigate();
     const [bills, setBills] = useState([]);
     const [customers, setCustomers] = useState([]);
@@ -13,25 +13,31 @@ const Salesreport = () => {
     const [endDate, setEndDate] = useState('');
 
     const getallbills = async () => {
-        if (!userid) return;
+        if (!userid || !token) return;
         try {
-            const response = await axios.get(`http://localhost:5001/getallbills/${userid}`);
+            const response = await axios.get(`http://localhost:5001/getallbills/${userid}`, {
+                headers: { authorization: `Bearer ${token}` },
+            });
             if (response.data) {
                 setBills(response.data);
             }
         } catch (err) {
+            if (err.response?.status === 401) handleLogout(true);
             console.error(err);
         }
     };
 
     const getallcustomers = async () => {
-        if (!userid) return;
+        if (!userid || !token) return;
         try {
-            const response = await axios.get(`http://localhost:5001/getallcustomers/${userid}`);
+            const response = await axios.get(`http://localhost:5001/getallcustomers/${userid}`, {
+                headers: { authorization: `Bearer ${token}` },
+            });
             if (response.data) {
                 setCustomers(response.data);
             }
         } catch (err) {
+            if (err.response?.status === 401) handleLogout(true);
             console.error(err);
         }
     };
@@ -39,7 +45,7 @@ const Salesreport = () => {
     useEffect(() => {
         getallbills();
         getallcustomers();
-    }, [userid]);
+    }, [userid, token]);
 
     const getCustomerName = (customerid) => {
         if (!customerid || customerid === 'none') return 'Walk in';

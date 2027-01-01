@@ -8,7 +8,7 @@ const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const navigate = useNavigate();
-  const { setName, setUserid, setShopname, setEmailid, setPass } = useContext(userContext);
+  const { setName, setUserid, setShopname, setEmailid, setRole, setToken } = useContext(userContext);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -20,18 +20,21 @@ const Login = () => {
       });
 
       if (response.data.message === 'success') {
+        const userRole = response.data.role || 'user';
+        setToken(response.data.token);
         setUserid(response.data.userid);
         setShopname(response.data.shopname);
         setEmailid(response.data.email);
-        setPass(response.data.password);
         setName(response.data.name);
+        setRole(userRole);
         localStorage.setItem('userid', response.data.userid);
         localStorage.setItem('name', response.data.name);
         localStorage.setItem('shopname', response.data.shopname);
         localStorage.setItem('emailid', response.data.email);
-        localStorage.setItem('pass', response.data.password);
+        localStorage.setItem('role', userRole);
+        localStorage.setItem('token', response.data.token);
         alert('Login successful');
-        navigate('/dashboard');
+        navigate(userRole === 'admin' ? '/admin' : '/dashboard');
       } else if (response.data.message === 'notfound') {
         alert('Invalid email');
       } else if (response.data.message === 'invalidpassword') {

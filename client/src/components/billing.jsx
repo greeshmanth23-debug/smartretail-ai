@@ -13,7 +13,7 @@ const CATEGORIES = [
 ];
 
 const Billing = () => {
-    const { userid } = useContext(userContext);
+    const { userid, token, handleLogout } = useContext(userContext);
     const [products, setProducts] = useState([]);
     const [customers, setCustomers] = useState([]);
     const [selectedcustomer, setSelectedCustomer] = useState("none");
@@ -24,21 +24,27 @@ const Billing = () => {
     const [billno, setBillno] = useState(0);
 
     const getallproducts = async () => {
-        if (!userid) return;
+        if (!userid || !token) return;
         try {
-            const response = await axios.get(`http://localhost:5001/getallproducts/${userid}`);
+            const response = await axios.get(`http://localhost:5001/getallproducts/${userid}`, {
+                headers: { authorization: `Bearer ${token}` },
+            });
             setProducts(response.data);
         } catch (err) {
+            if (err.response?.status === 401) handleLogout(true);
             console.error(err);
         }
     };
     const getallcustomers = async () => {
-        if (!userid) return;
+        if (!userid || !token) return;
         try {
-            const response = await axios.get(`http://localhost:5001/getallcustomers/${userid}`);
+            const response = await axios.get(`http://localhost:5001/getallcustomers/${userid}`, {
+                headers: { authorization: `Bearer ${token}` },
+            });
             setCustomers(response.data);
             console.log(customers);
         } catch (err) {
+            if (err.response?.status === 401) handleLogout(true);
             console.error(err);
         }
     }
@@ -78,7 +84,9 @@ const Billing = () => {
                 alert("Cart is empty");
                 return;
             }
-            const response = await axios.post(`http://localhost:5001/generatebill/${userid}`, { cart, total, customerid: selectedcustomer });
+            const response = await axios.post(`http://localhost:5001/generatebill/${userid}`, { cart, total, customerid: selectedcustomer }, {
+                headers: { authorization: `Bearer ${token}` },
+            });
             alert("bill generated successfully");
             setCart([]);
             setTotal(0);
@@ -86,14 +94,19 @@ const Billing = () => {
             getbillno();
             getallproducts();
         } catch (err) {
+            if (err.response?.status === 401) handleLogout(true);
             console.error(err);
         }
     }
     const getbillno = async () => {
+        if (!userid || !token) return;
         try {
-            const response = await axios.get(`http://localhost:5001/getbillno/${userid}`);
+            const response = await axios.get(`http://localhost:5001/getbillno/${userid}`, {
+                headers: { authorization: `Bearer ${token}` },
+            });
             setBillno(response.data.billno);
         } catch (err) {
+            if (err.response?.status === 401) handleLogout(true);
             console.error(err);
         }
     }
@@ -103,7 +116,7 @@ const Billing = () => {
         getallproducts();
         getallcustomers();
         getbillno();
-    }, [userid]);
+    }, [userid, token]);
 
     const filteredProducts = products.filter((product) => {
         const matchesCategory = filterCategory === '' || product.category === filterCategory;

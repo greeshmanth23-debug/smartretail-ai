@@ -9,15 +9,16 @@ const Customersreport = () => {
     const [customers, setCustomers] = useState([]);
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
-    const { userid } = useContext(userContext);
+    const { userid, token, handleLogout } = useContext(userContext);
     const navigate = useNavigate();
 
     const getcustomers = async () => {
-        if (!userid) return;
+        if (!userid || !token) return;
 
         try {
             const response = await axios.get(
-                `http://localhost:5001/getallcustomers/${userid}`
+                `http://localhost:5001/getallcustomers/${userid}`,
+                { headers: { authorization: `Bearer ${token}` } }
             );
 
             const updatedCustomers = await Promise.all(
@@ -38,6 +39,7 @@ const Customersreport = () => {
             setCustomers(updatedCustomers);
 
         } catch (error) {
+            if (error.response?.status === 401) handleLogout(true);
             console.log(error);
         }
     };
@@ -45,12 +47,14 @@ const Customersreport = () => {
     const getnoofbills = async (customerid) => {
         try {
             const response = await axios.get(
-                `http://localhost:5001/getnoofbills/${customerid}`
+                `http://localhost:5001/getnoofbills/${customerid}`,
+                { headers: { authorization: `Bearer ${token}` } }
             );
 
             return response.data.bills;
 
         } catch (error) {
+            if (error.response?.status === 401) handleLogout(true);
             console.log(error);
             return 0;
         }
@@ -58,7 +62,7 @@ const Customersreport = () => {
 
     useEffect(() => {
         getcustomers();
-    }, [userid]);
+    }, [userid, token]);
 
     const getCustomerTime = (item) => {
         if (item.createdAt) return new Date(item.createdAt).getTime();

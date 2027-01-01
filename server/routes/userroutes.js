@@ -1,18 +1,36 @@
 import express from 'express';
+import crypto from 'crypto';
 import userModel from '../models/user.js';
+import dotenv from 'dotenv';
+import JWT from 'jsonwebtoken';
+import authMiddleware from '../middlewares/Authmiddleware.js';
+import bcrypt from 'bcryptjs';
+
+dotenv.config();
+
+const JWT_SECRET = process.env.JWT_SECRET;
 
 const userRoutes = express.Router();
 
 
 userRoutes.post('/signup', async (req, res) => {
-    const { username, shopname, email, password } = req.body;
+    const { username, shopname, mobilenumber = '', email, password } = req.body;
     try {
         const existingUser = await userModel.findOne({ email });
         if (existingUser) {
             return res.status(409).json({ message: 'User already exists' });
         }
-        const userid = new Date().getTime().toString();
-        const newUser = new userModel({ userid, username, shopname, email, password });
+        const userid = crypto.randomUUID();
+        const hashedPassword = await bcrypt.hash(password, 10);
+        const newUser = new userModel({
+            userid,
+            username,
+            shopname,
+            mobilenumber,
+            email,
+            password: hashedPassword,
+            role: 'user',
+        });
         await newUser.save();
         res.status(201).json({ message: 'success' });
     } catch (err) {
@@ -30,19 +48,45 @@ userRoutes.post('/login', async (req, res) => {
             return res.status(200).json({ message: 'notfound', name: null, email: null });
         }
 
-        if (user.password !== password) {
+        const isMatch = await bcrypt.compare(password, user.password);
+
+        if (!isMatch) {
             return res.status(200).json({ message: 'invalidpassword', name: null, email: null, shopname: null, userid: null });
         }
 
-        return res.status(200).json({ message: 'success', name: user.username, email: user.email, shopname: user.shopname, userid: user.userid, password: user.password });
+        const userRole = user.role || 'user';
+        const token = JWT.sign({ userid: user.userid, role: userRole }, JWT_SECRET, { expiresIn: '1h' });
+        return res.status(200).json({
+            message: 'success',
+            name: user.username,
+            email: user.email,
+            shopname: user.shopname,
+            userid: user.userid,
+            role: userRole,
+            token: token,
+        });
     } catch (error) {
         return res.status(500).json({ message: 'Internal server error', name: null, email: null, shopname: null });
     }
 });
-userRoutes.put('/update', async (req, res) => {
-    const { userid, name, shopname, emailid, pass } = req.body;
+
+userRoutes.put('/update', authMiddleware, async (req, res) => {
+    const { name, shopname, emailid, pass } = req.body;
+    const userid = req.userid;
     try {
-        const user = await userModel.findOneAndUpdate({ userid }, { $set: { username: name, shopname: shopname, email: emailid, password: pass } }, { new: true });
+        const updateFields = {
+            username: name,
+            shopname: shopname,
+            email: emailid,
+        };
+        if (typeof pass === 'string' && pass.trim() !== '') {
+            updateFields.password = await bcrypt.hash(pass, 10);
+        }
+
+        const user = await userModel
+            .findOneAndUpdate({ userid }, { $set: updateFields }, { new: true })
+            .select('-password');
+
         res.status(200).json({ message: 'success', user: user });
     } catch (error) {
         res.status(500).json({ message: 'Internal server error', user: null });

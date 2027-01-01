@@ -2,13 +2,17 @@ import express from 'express';
 import mongoose from 'mongoose';
 import Bill from '../models/bill.js';
 import Product from '../models/product.js';
+import authMiddleware from '../middlewares/Authmiddleware.js';
 
 const analyticsRoutes = express.Router();
 
 // Get sales data for dashboard
-analyticsRoutes.get('/sales/:userid/:date', async (req, res) => {
+analyticsRoutes.get('/sales/:userid/:date', authMiddleware, async (req, res) => {
     try {
         const userid = req.params.userid;
+        if (userid !== req.userid) {
+            return res.status(403).json({ message: 'Forbidden' });
+        }
         const date = req.params.date;
         const [y, m, d] = date.split('-').map(Number);
         const startOfDay = new Date(y, m - 1, d, 0, 0, 0, 0);
@@ -25,9 +29,12 @@ analyticsRoutes.get('/sales/:userid/:date', async (req, res) => {
     }
 });
 
-analyticsRoutes.get('/productsales/:userid/:productid', async (req, res) => {
+analyticsRoutes.get('/productsales/:userid/:productid', authMiddleware, async (req, res) => {
     try {
         const userid = req.params.userid;
+        if (userid !== req.userid) {
+            return res.status(403).json({ message: 'Forbidden' });
+        }
         const productid = req.params.productid;
         const sales = await Bill.find({
             userid: userid,
@@ -40,9 +47,12 @@ analyticsRoutes.get('/productsales/:userid/:productid', async (req, res) => {
     }
 });
 
-analyticsRoutes.get('/getproducts/:userid', async (req, res) => {
+analyticsRoutes.get('/getproducts/:userid', authMiddleware, async (req, res) => {
     try {
         const userid = req.params.userid;
+        if (userid !== req.userid) {
+            return res.status(403).json({ message: 'Forbidden' });
+        }
         const productslist = [];
         const products = await Product.find({
             userid: userid
@@ -56,9 +66,12 @@ analyticsRoutes.get('/getproducts/:userid', async (req, res) => {
         res.status(500).json({ message: 'Failed to fetch products' });
     }
 });
-analyticsRoutes.get('/productanalytics/:userid', async (req, res) => {
+analyticsRoutes.get('/productanalytics/:userid', authMiddleware, async (req, res) => {
     try {
         const userid = req.params.userid;
+        if (userid !== req.userid) {
+            return res.status(403).json({ message: 'Forbidden' });
+        }
         const list = [];
         const products = await Product.find({
             userid: userid

@@ -3,7 +3,7 @@ import axios from "axios";
 import userContext from "../context";
 
 const Customers = () => {
-    const { userid } = useContext(userContext);
+    const { userid, token, handleLogout } = useContext(userContext);
     const [customername, setCustomername] = useState('');
     const [customerphone, setCustomerphone] = useState('');
 
@@ -13,18 +13,21 @@ const Customers = () => {
     const [endDate, setEndDate] = useState('');
 
     const getallcustomers = async () => {
-        if (!userid) return;
+        if (!userid || !token) return;
         try {
-            const response = await axios.get(`http://localhost:5001/getallcustomers/${userid}`);
+            const response = await axios.get(`http://localhost:5001/getallcustomers/${userid}`, {
+                headers: { authorization: `Bearer ${token}` },
+            });
             setCustomers(response.data);
         } catch (err) {
+            if (err.response?.status === 401) handleLogout(true);
             console.error(err);
         }
     };
 
     useEffect(() => {
         getallcustomers();
-    }, [userid]);
+    }, [userid, token]);
 
     const submit = async (e) => {
         e.preventDefault();
@@ -35,12 +38,18 @@ const Customers = () => {
                     customername: customername.trim(),
                     customerphone: customerphone.trim(),
                     userid,
+                }, {
+                    headers: { authorization: `Bearer ${token}` },
                 });
                 setCustomername('');
                 setCustomerphone('');
                 await getallcustomers();
                 alert('Customer added successfully');
             } catch (err) {
+                if (err.response?.status === 401) {
+                    handleLogout(true);
+                    return;
+                }
                 console.error(err);
                 alert(err.response?.data?.message || 'Failed to add customer');
             }
@@ -51,7 +60,9 @@ const Customers = () => {
 
     const deleteCustomerFromDb = async (customer) => {
         const id = customer.customerid || customer._id;
-        await axios.delete(`http://localhost:5001/deletecustomer/${id}`);
+        await axios.delete(`http://localhost:5001/deletecustomer/${id}`, {
+            headers: { authorization: `Bearer ${token}` },
+        });
         await getallcustomers();
     };
 
@@ -60,6 +71,10 @@ const Customers = () => {
             await deleteCustomerFromDb(customer);
             alert('Customer deleted successfully');
         } catch (err) {
+            if (err.response?.status === 401) {
+                handleLogout(true);
+                return;
+            }
             console.error(err);
             alert(err.response?.data?.message || 'Failed to delete customer');
         }
@@ -72,6 +87,10 @@ const Customers = () => {
             setCustomerphone(customer.customerphone || '');
             window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch (err) {
+            if (err.response?.status === 401) {
+                handleLogout(true);
+                return;
+            }
             console.error(err);
             alert(err.response?.data?.message || 'Failed to load customer for update');
         }
