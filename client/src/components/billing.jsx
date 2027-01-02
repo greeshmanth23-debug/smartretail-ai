@@ -31,6 +31,8 @@ const Billing = () => {
     const mediaRecorderRef = useRef(null);
     const audioChunksRef = useRef([]);
     const mediaStreamRef = useRef(null);
+    const speechRecRef = useRef(null);
+    const voiceAutoFinalizeRef = useRef(false);
 
     const getallproducts = async () => {
         if (!userid || !token) return;
@@ -87,25 +89,25 @@ const Billing = () => {
         setCart(cart.filter((product) => product.productid !== productid));
         setTotal(total - item.productprice * item.count);
     };
-    const generatebill = async () => {
+    const submitBill = async (billCart, billTotal, customerId, transcriptsToLearn = [], isAutoVoice = false) => {
         try {
-            if (cart.length === 0) {
+            if (billCart.length === 0) {
                 alert("Cart is empty");
-                return;
+                return false;
             }
-            const response = await api.post(`/generatebill/${userid}`, { cart, total, customerid: selectedcustomer }, {
+            await api.post(`/generatebill/${userid}`, { cart: billCart, total: billTotal, customerid: customerId }, {
                 headers: { authorization: `Bearer ${token}` },
             });
 
-            if (voiceTranscripts.length === 1 && cart.length === 1) {
+            if (transcriptsToLearn.length === 1 && billCart.length === 1) {
                 api.post(
                     '/genie/voice-learn',
-                    { mappings: [{ phrase: voiceTranscripts[0], productid: cart[0].productid }] },
+                    { mappings: [{ phrase: transcriptsToLearn[0], productid: billCart[0].productid }] },
                     { headers: { authorization: `Bearer ${token}` } }
                 ).catch((learnErr) => console.error('Voice auto-learn skipped:', learnErr));
             }
 
-            alert("bill generated successfully");
+            alert(isAutoVoice ? "Bill completed automatically via voice!" : "bill generated successfully");
             setCart([]);
             setTotal(0);
             setSelectedCustomer("none");
@@ -115,11 +117,17 @@ const Billing = () => {
             setVoiceTranscripts([]);
             getbillno();
             getallproducts();
+            return true;
         } catch (err) {
             if (err.response?.status === 401) handleLogout(true);
             console.error(err);
+            return false;
         }
-    }
+    };
+
+    const generatebill = async () => {
+        await submitBill(cart, total, selectedcustomer, voiceTranscripts, false);
+    };
     const getbillno = async () => {
         if (!userid || !token) return;
         try {
@@ -142,15 +150,27 @@ const Billing = () => {
 
     useEffect(() => {
         return () => {
+            if (speechRecRef.current) {
+                try {
+                    speechRecRef.current.stop();
+                } catch {
+                    // ignore already stopped
+                }
+            }
             if (mediaStreamRef.current) {
                 mediaStreamRef.current.getTracks().forEach((track) => track.stop());
             }
         };
     }, []);
 
-    const applyVoiceBillResult = (data) => {
-        if (data.customer_id) {
-            setSelectedCustomer(data.customer_id);
+    const applyVoiceBillResult = async (data, autoTriggeredBySpeech = false) => {
+        const effectiveCustomer =
+            selectedcustomer && selectedcustomer !== 'none'
+                ? selectedcustomer
+                : data.customer_id || 'none';
+
+        if (effectiveCustomer !== selectedcustomer) {
+            setSelectedCustomer(effectiveCustomer);
         }
 
         const nextCart = cart.map((item) => ({ ...item }));
@@ -203,13 +223,24 @@ const Billing = () => {
         if (unmatched.length > 0) {
             warnings.push(`Not found: ${unmatched.join(', ')}`);
         }
+        const nextTranscripts = data.transcript
+            ? [...voiceTranscripts, data.transcript]
+            : voiceTranscripts;
         if (data.transcript) {
-            setVoiceTranscripts((prev) => [...prev, data.transcript]);
+            setVoiceTranscripts(nextTranscripts);
         }
 
         const heardText = data.transcript ? `Heard: "${data.transcript}". ` : '';
         const summaryText = `Added ${addedCount} item(s) to bill.`;
         const warningText = warnings.length > 0 ? ` (${warnings.join('; ')})` : '';
+
+        const shouldFinalize = Boolean(autoTriggeredBySpeech || data.should_finalize);
+        if (shouldFinalize && nextCart.length > 0 && unmatched.length === 0) {
+            setVoiceStatus(`${heardText}${summaryText} Completing bill...`);
+            await submitBill(nextCart, nextTotal, effectiveCustomer, nextTranscripts, true);
+            return;
+        }
+
         setVoiceStatus(`${heardText}${summaryText}${warningText}`);
     };
 
@@ -238,7 +269,7 @@ const Billing = () => {
         }
     };
 
-    const sendVoiceAudio = async (audioBlob) => {
+    const sendVoiceAudio = async (audioBlob, autoTriggeredBySpeech = false) => {
         setVoiceLoading(true);
         setVoiceStatus('Understanding your voice order...');
         try {
@@ -262,7 +293,7 @@ const Billing = () => {
                 { headers: { authorization: `Bearer ${token}` } }
             );
             console.log('Voice bill response:', response.data);
-            applyVoiceBillResult(response.data);
+            await applyVoiceBillResult(response.data, autoTriggeredBySpeech);
         } catch (err) {
             if (err.response?.status === 401) {
                 handleLogout(true);
@@ -275,10 +306,60 @@ const Billing = () => {
         }
     };
 
+    const stopLiveTriggerListener = () => {
+        if (speechRecRef.current) {
+            try {
+                speechRecRef.current.onresult = null;
+                speechRecRef.current.onerror = null;
+                speechRecRef.current.stop();
+            } catch {
+                // ignore
+            }
+            speechRecRef.current = null;
+        }
+    };
+
+    const startLiveTriggerListener = (recorder) => {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) return;
+
+        try {
+            const recognition = new SpeechRecognition();
+            recognition.continuous = true;
+            recognition.interimResults = true;
+            recognition.lang = 'en-IN';
+
+            recognition.onresult = (event) => {
+                let latestText = '';
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    latestText += ' ' + event.results[i][0].transcript;
+                }
+                if (/\b(chalu|chaalu|done|bill)\b/i.test(latestText) || latestText.includes('చాలు')) {
+                    voiceAutoFinalizeRef.current = true;
+                    stopLiveTriggerListener();
+                    if (recorder.state === 'recording') {
+                        setRecording(false);
+                        recorder.stop();
+                    }
+                }
+            };
+
+            recognition.onerror = () => {
+                // Fallback safely: user can still click Stop manually
+            };
+
+            recognition.start();
+            speechRecRef.current = recognition;
+        } catch {
+            // Browser speech recognition unavailable
+        }
+    };
+
     const handleVoiceBillClick = async () => {
         if (voiceLoading) return;
 
         if (recording) {
+            stopLiveTriggerListener();
             mediaRecorderRef.current?.stop();
             setRecording(false);
             return;
@@ -300,6 +381,7 @@ const Billing = () => {
             });
             mediaStreamRef.current = stream;
             audioChunksRef.current = [];
+            voiceAutoFinalizeRef.current = false;
 
             const recorder = new MediaRecorder(stream);
             mediaRecorderRef.current = recorder;
@@ -311,21 +393,25 @@ const Billing = () => {
             };
 
             recorder.onstop = () => {
+                stopLiveTriggerListener();
                 stream.getTracks().forEach((track) => track.stop());
                 mediaStreamRef.current = null;
+                const autoTriggered = voiceAutoFinalizeRef.current;
+                voiceAutoFinalizeRef.current = false;
                 const audioBlob = new Blob(audioChunksRef.current, {
                     type: recorder.mimeType || 'audio/webm',
                 });
                 if (audioBlob.size > 0) {
-                    sendVoiceAudio(audioBlob);
+                    sendVoiceAudio(audioBlob, autoTriggered);
                 } else {
                     setVoiceStatus('No audio captured. Please try again.');
                 }
             };
 
             recorder.start(250);
+            startLiveTriggerListener(recorder);
             setRecording(true);
-            setVoiceStatus('Listening... Wait a moment, speak clearly (e.g. "2 apples" or "rendu apple"), then click Stop.');
+            setVoiceStatus('Listening... Say items (e.g. "2 apples") and say "chalu", "done", or "bill" to finish!');
         } catch (err) {
             console.error(err);
             setVoiceStatus('Microphone permission denied or unavailable.');

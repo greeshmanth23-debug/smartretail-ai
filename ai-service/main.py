@@ -1,6 +1,7 @@
 import base64
 from datetime import datetime, timezone
 import os
+import re
 from typing import Literal
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel
@@ -55,6 +56,7 @@ class VoiceBillResponse(BaseModel):
     customer_id: str | None = None
     items: list[VoiceBillItem] = []
     unmatched: list[str] = []
+    should_finalize: bool = False
 
 
 class VoiceLearnMapping(BaseModel):
@@ -296,7 +298,9 @@ def parse_voice_bill(
         "2. For each requested item matching a learned alias or catalog product, output its exact `productid`, "
         "exact `productname` from the catalog, and integer `quantity` (use 1 only if no number was spoken).\n"
         "3. Put `customer_id` ONLY if a registered customer name was clearly spoken, otherwise null.\n"
-        "4. Put any spoken item NOT in the catalog into `unmatched`."
+        "4. If the speaker says 'chalu', 'chaalu', 'చాలు', 'done', or 'bill' to finish the order, "
+        "set `should_finalize` to true and do NOT treat those words as product names in `unmatched`.\n"
+        "5. Put any spoken item NOT in the catalog (excluding finish words like chalu/done/bill) into `unmatched`."
     )
 
     try:
@@ -352,9 +356,17 @@ def parse_voice_bill(
                 )
             )
 
+        trigger_words = {"chalu", "chaalu", "done", "bill", "చాలు"}
+        has_trigger_in_transcript = bool(
+            re.search(r"\b(chalu|chaalu|done|bill)\b", parsed.transcript, re.IGNORECASE)
+            or "చాలు" in parsed.transcript
+        )
+
         # Also check if any 'unmatched' phrase was actually taught in this shop's voice_memories
         for raw_phrase in parsed.unmatched:
             norm = _normalize_phrase(raw_phrase)
+            if norm in trigger_words:
+                continue
             if norm in alias_to_product:
                 matched = alias_to_product[norm]
                 verified_items.append(
@@ -376,6 +388,7 @@ def parse_voice_bill(
             customer_id=verified_customer_id,
             items=verified_items,
             unmatched=remaining_unmatched,
+            should_finalize=bool(parsed.should_finalize or has_trigger_in_transcript),
         )
     except HTTPException:
         raise
