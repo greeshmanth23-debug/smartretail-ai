@@ -132,11 +132,218 @@ userRoutes.put('/update', authMiddleware, async (req, res) => {
 
         const user = await userModel
             .findOneAndUpdate({ userid }, { $set: updateFields }, { new: true })
-            .select('-password');
+            .select('-password -resetOtpHash -resetOtpExpires -resetOtpAttempts -resetOtpVerified');
 
         res.status(200).json({ message: 'success', user: user });
     } catch (error) {
+        if (error.code === 11000) {
+            return res.status(409).json({ message: 'Email is already in use', user: null });
+        }
         res.status(500).json({ message: 'Internal server error', user: null });
+    }
+});
+
+const validatePasswordRules = (password) => {
+    if (typeof password !== 'string' || password.length === 0) {
+        return 'New password is required';
+    }
+    if (/\s/.test(password)) {
+        return 'Password cannot contain spaces';
+    }
+    if (password.length < 6) {
+        return 'Password must be at least 6 characters long';
+    }
+    if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+        return 'Password must contain at least one letter and one number';
+    }
+    return null;
+};
+
+const getAuthenticatedUserIdIfPresent = (req) => {
+    const token = getTokenFromRequest(req);
+    if (!token) return null;
+    try {
+        const decoded = JWT.verify(token, JWT_SECRET);
+        return decoded.userid || null;
+    } catch {
+        return null;
+    }
+};
+
+userRoutes.post('/forgot-password/send-otp', async (req, res) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return res.status(400).json({ message: 'Please enter a valid email address' });
+    }
+
+    try {
+        const user = await userModel.findOne({ email });
+        if (!user) {
+            return res.status(404).json({ message: 'No account found with this email' });
+        }
+
+        const loggedInUserId = getAuthenticatedUserIdIfPresent(req);
+        if (loggedInUserId && user.userid !== loggedInUserId) {
+            return res.status(403).json({ message: 'You can only update your own account password' });
+        }
+
+        const emailUser = (process.env.EMAIL_USER || '').trim();
+        const emailPass = (process.env.EMAIL_PASS || '').replace(/\s+/g, '');
+        if (!emailUser || !emailPass) {
+            return res.status(500).json({
+                message: 'Email service is not configured. Set EMAIL_USER and EMAIL_PASS in server/.env',
+            });
+        }
+
+        let nodemailer;
+        try {
+            ({ default: nodemailer } = await import('nodemailer'));
+        } catch {
+            return res.status(500).json({
+                message: 'nodemailer is not installed in server/. Run: cd server && npm install nodemailer',
+            });
+        }
+
+        const otp = crypto.randomInt(100000, 1000000).toString();
+        const otpHash = await bcrypt.hash(otp, 10);
+
+        user.resetOtpHash = otpHash;
+        user.resetOtpExpires = new Date(Date.now() + 10 * 60 * 1000);
+        user.resetOtpAttempts = 0;
+        user.resetOtpVerified = false;
+        await user.save();
+
+        const transporter = nodemailer.createTransport({
+            service: 'gmail',
+            auth: {
+                user: emailUser,
+                pass: emailPass,
+            },
+        });
+
+        await transporter.sendMail({
+            from: `"SmartRetail AI" <${emailUser}>`,
+            to: user.email,
+            subject: 'SmartRetail AI - Password Reset OTP',
+            text: `Your OTP for updating your SmartRetail AI password is: ${otp}\n\nThis OTP expires in 10 minutes. Do not share it with anyone.`,
+            html: `<p>Your OTP for updating your <strong>SmartRetail AI</strong> password is:</p><h2 style="letter-spacing:4px;">${otp}</h2><p>This OTP expires in 10 minutes. Do not share it with anyone.</p>`,
+        });
+
+        return res.status(200).json({ message: 'OTP sent to your email address' });
+    } catch (error) {
+        console.error('Error sending OTP:', error);
+        return res.status(500).json({ message: 'Failed to send OTP email' });
+    }
+});
+
+userRoutes.post('/forgot-password/verify-otp', async (req, res) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const otp = typeof req.body?.otp === 'string' ? req.body.otp.trim() : '';
+
+    if (!email || !otp) {
+        return res.status(400).json({ message: 'Email and OTP are required' });
+    }
+
+    try {
+        const user = await userModel.findOne({ email });
+        if (!user || !user.resetOtpHash || !user.resetOtpExpires) {
+            return res.status(400).json({ message: 'No active OTP found. Please request a new OTP.' });
+        }
+
+        const loggedInUserId = getAuthenticatedUserIdIfPresent(req);
+        if (loggedInUserId && user.userid !== loggedInUserId) {
+            return res.status(403).json({ message: 'You can only verify OTP for your own account' });
+        }
+
+        if (user.resetOtpAttempts >= 5) {
+            user.resetOtpHash = null;
+            user.resetOtpExpires = null;
+            user.resetOtpVerified = false;
+            await user.save();
+            return res.status(429).json({ message: 'Too many wrong attempts. Please request a new OTP.' });
+        }
+
+        if (new Date() > new Date(user.resetOtpExpires)) {
+            user.resetOtpHash = null;
+            user.resetOtpExpires = null;
+            user.resetOtpVerified = false;
+            await user.save();
+            return res.status(400).json({ message: 'OTP has expired. Please request a new OTP.' });
+        }
+
+        const isOtpMatch = await bcrypt.compare(otp, user.resetOtpHash);
+        if (!isOtpMatch) {
+            user.resetOtpAttempts = (user.resetOtpAttempts || 0) + 1;
+            await user.save();
+            return res.status(400).json({ message: 'Invalid OTP. Please check and try again.' });
+        }
+
+        user.resetOtpVerified = true;
+        await user.save();
+
+        const resetToken = JWT.sign(
+            { userid: user.userid, purpose: 'password_reset' },
+            JWT_SECRET,
+            { expiresIn: '10m' }
+        );
+
+        return res.status(200).json({
+            message: 'OTP verified successfully',
+            resetToken,
+        });
+    } catch (error) {
+        console.error('Error verifying OTP:', error);
+        return res.status(500).json({ message: 'Failed to verify OTP' });
+    }
+});
+
+userRoutes.post('/forgot-password/reset', async (req, res) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const newPassword = req.body?.newPassword;
+    const resetToken = req.body?.resetToken;
+
+    const passwordError = validatePasswordRules(newPassword);
+    if (passwordError) {
+        return res.status(400).json({ message: passwordError });
+    }
+
+    if (!email || !resetToken) {
+        return res.status(400).json({ message: 'Please verify your OTP first' });
+    }
+
+    try {
+        const decoded = JWT.verify(resetToken, JWT_SECRET);
+        if (decoded.purpose !== 'password_reset' || !decoded.userid) {
+            return res.status(403).json({ message: 'Invalid password reset verification' });
+        }
+
+        const user = await userModel.findOne({ userid: decoded.userid, email });
+        if (!user || !user.resetOtpVerified) {
+            return res.status(403).json({ message: 'OTP verification required before updating password' });
+        }
+
+        if (user.resetOtpExpires && new Date() > new Date(user.resetOtpExpires)) {
+            user.resetOtpHash = null;
+            user.resetOtpExpires = null;
+            user.resetOtpVerified = false;
+            await user.save();
+            return res.status(400).json({ message: 'Verification expired. Please request a new OTP.' });
+        }
+
+        user.password = await bcrypt.hash(newPassword, 10);
+        user.resetOtpHash = null;
+        user.resetOtpExpires = null;
+        user.resetOtpAttempts = 0;
+        user.resetOtpVerified = false;
+        await user.save();
+
+        return res.status(200).json({ message: 'Password updated successfully' });
+    } catch (error) {
+        if (error.name === 'TokenExpiredError' || error.name === 'JsonWebTokenError') {
+            return res.status(401).json({ message: 'OTP session expired. Please request a new OTP.' });
+        }
+        console.error('Error resetting password:', error);
+        return res.status(500).json({ message: 'Failed to update password' });
     }
 });
 

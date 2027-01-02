@@ -1,19 +1,27 @@
-import React, { useState, useContext } from 'react';
+import React, { useState, useContext, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import userContext from '../context';
 import api from '../utils/api';
 
 const Profile = () => {
     const { name, setName, userid, shopname, setShopname, emailid, setEmailid, handleLogout } = useContext(userContext);
-    const [newPassword, setNewPassword] = useState('');
-    const [showPassword, setShowPassword] = useState(false);
+    const [fullName, setFullName] = useState(name || '');
+    const [shopName, setShopName] = useState(shopname || '');
+    const [email, setEmail] = useState(emailid || '');
+    const navigate = useNavigate();
+
+    useEffect(() => {
+        setFullName(name || '');
+        setShopName(shopname || '');
+        setEmail(emailid || '');
+    }, [name, shopname, emailid]);
 
     const handlechange = async (e) => {
         e.preventDefault();
 
-        const trimmedName = (name || '').trim();
-        const trimmedShopname = (shopname || '').trim();
-        const trimmedEmail = (emailid || '').trim().toLowerCase();
-        const passwordValue = newPassword;
+        const trimmedName = fullName.trim();
+        const trimmedShopname = shopName.trim();
+        const trimmedEmail = email.trim().toLowerCase();
 
         if (!trimmedName || trimmedName.length < 2) {
             alert('Full name must be at least 2 characters');
@@ -24,31 +32,17 @@ const Profile = () => {
         } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
             alert('Please enter a valid email address');
             return;
-        } else if (passwordValue.length > 0 && /\s/.test(passwordValue)) {
-            alert('Password cannot contain spaces');
-            return;
-        } else if (passwordValue.length > 0 && passwordValue.length < 6) {
-            alert('Password must be at least 6 characters long');
-            return;
-        } else if (passwordValue.length > 0 && (!/[A-Za-z]/.test(passwordValue) || !/\d/.test(passwordValue))) {
-            alert('Password must contain at least one letter and one number');
-            return;
         } else {
             try {
-                const payload = {
+                await api.put('/update', {
                     userid: userid,
                     name: trimmedName,
                     shopname: trimmedShopname,
                     emailid: trimmedEmail,
-                };
-                if (passwordValue.length > 0) {
-                    payload.pass = passwordValue;
-                }
-                await api.put('/update', payload);
+                });
                 setName(trimmedName);
                 setShopname(trimmedShopname);
                 setEmailid(trimmedEmail);
-                setNewPassword('');
                 alert('Profile updated successfully');
             } catch (err) {
                 if (err.response?.status === 401) {
@@ -80,10 +74,10 @@ const Profile = () => {
                             <input
                                 id="profile-name"
                                 type="text"
-                                value={name || ''}
+                                value={fullName}
                                 placeholder="Enter your name"
                                 required
-                                onChange={(e) => setName(e.target.value)}
+                                onChange={(e) => setFullName(e.target.value)}
                             />
                         </div>
 
@@ -92,10 +86,10 @@ const Profile = () => {
                             <input
                                 id="profile-shopname"
                                 type="text"
-                                value={shopname || ''}
+                                value={shopName}
                                 placeholder="Enter your shop name"
                                 required
-                                onChange={(e) => setShopname(e.target.value)}
+                                onChange={(e) => setShopName(e.target.value)}
                             />
                         </div>
 
@@ -104,37 +98,24 @@ const Profile = () => {
                             <input
                                 id="profile-email"
                                 type="email"
-                                value={emailid || ''}
+                                value={email}
                                 placeholder="Enter your email"
                                 required
-                                onChange={(e) => setEmailid(e.target.value)}
+                                onChange={(e) => setEmail(e.target.value)}
                             />
-                        </div>
-
-                        <div className="control-field">
-                            <label htmlFor="profile-password">New Password (Optional)</label>
-                            <div className="profile-password-wrap">
-                                <input
-                                    id="profile-password"
-                                    type={showPassword ? 'text' : 'password'}
-                                    value={newPassword}
-                                    placeholder="Leave blank to keep current password"
-                                    onChange={(e) => setNewPassword(e.target.value)}
-                                />
-                                <button
-                                    type="button"
-                                    className="profile-toggle-btn"
-                                    onClick={() => setShowPassword((prev) => !prev)}
-                                >
-                                    {showPassword ? 'Hide' : 'Show'}
-                                </button>
-                            </div>
                         </div>
                     </div>
 
                     <div className="profile-actions">
                         <button type="submit" className="btn-primary-blue">
                             Update Profile
+                        </button>
+                        <button
+                            type="button"
+                            className="btn-secondary-outline"
+                            onClick={() => navigate('/forgot-password')}
+                        >
+                            Update Password
                         </button>
                     </div>
                 </form>

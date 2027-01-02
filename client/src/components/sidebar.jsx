@@ -32,6 +32,7 @@ const Sidebar = () => {
   if (location.pathname === '/customersreport') pageTitle = 'Customers Report';
   if (location.pathname === '/profitlossreport') pageTitle = 'Profit & Loss Report';
   if (location.pathname === '/profile') pageTitle = 'Profile';
+  if (location.pathname === '/forgot-password') pageTitle = 'Update Password';
   if (location.pathname === '/admin') pageTitle = 'Admin Panel';
 
   return (

@@ -69,6 +69,9 @@ const Login = () => {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
+          <div className="login-forgot-row">
+            <Link to="/forgot-password">Forgot Password?</Link>
+          </div>
           <button type="submit">Login</button>
         </form>
         <p className="login-text">

@@ -16,6 +16,7 @@ import userContext from './context';
 import Profile from './components/profile';
 import Admin from './components/admin';
 import Genie from './components/genie';
+import ResetPassword from './components/resetpassword';
 import api from './utils/api';
 
 const LEGACY_STORAGE_KEYS = ['userid', 'name', 'shopname', 'emailid', 'role', 'pass', 'token'];
@@ -112,6 +113,7 @@ const App = () => {
             <Routes>
               <Route path="/" element={isAuthenticated ? <Navigate to={defaultRoute} replace /> : <Login />} />
               <Route path="/signup" element={isAuthenticated ? <Navigate to={defaultRoute} replace /> : <Signup />} />
+              <Route path="/forgot-password" element={<ResetPassword />} />
               <Route path="/dashboard" element={isUser ? <Dashboard /> : <Navigate to={isAdmin ? '/admin' : '/'} replace />} />
               <Route path="/genie" element={isUser ? <Genie /> : <Navigate to={isAdmin ? '/admin' : '/'} replace />} />
               <Route path="/inventory" element={isUser ? <Inventory /> : <Navigate to={isAdmin ? '/admin' : '/'} replace />} />
