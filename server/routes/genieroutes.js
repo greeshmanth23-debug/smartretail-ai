@@ -58,4 +58,41 @@ genieRoutes.post('/genie/chat', authMiddleware, async (req, res) => {
     }
 });
 
+genieRoutes.post('/genie/voice-bill', authMiddleware, async (req, res) => {
+    try {
+        const { audio_base64, mime_type } = req.body;
+        if (typeof audio_base64 !== 'string' || audio_base64.trim() === '') {
+            return res.status(400).json({ message: 'Audio data is required' });
+        }
+
+        const headers = { 'Content-Type': 'application/json' };
+        if (INTERNAL_API_SECRET) {
+            headers['X-Internal-Key'] = INTERNAL_API_SECRET;
+        }
+
+        const aiResponse = await fetch(`${AI_SERVICE_URL}/voice-bill`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+                userid: req.userid,
+                audio_base64,
+                mime_type: typeof mime_type === 'string' && mime_type ? mime_type : 'audio/webm',
+            }),
+        });
+
+        const data = await aiResponse.json();
+
+        if (!aiResponse.ok) {
+            return res.status(aiResponse.status).json({
+                message: data.detail || 'Voice billing error',
+            });
+        }
+
+        res.status(200).json(data);
+    } catch (error) {
+        console.error('Error processing voice bill:', error);
+        res.status(502).json({ message: 'Genie AI service is unavailable' });
+    }
+});
+
 export default genieRoutes;

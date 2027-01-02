@@ -1,4 +1,4 @@
-import { useState, useContext, useEffect } from "react";
+import { useState, useContext, useEffect, useRef } from "react";
 import api from "../utils/api";
 import userContext from "../context";
 
@@ -22,6 +22,12 @@ const Billing = () => {
     const [cart, setCart] = useState([]);
     const [total, setTotal] = useState(0);
     const [billno, setBillno] = useState(0);
+    const [recording, setRecording] = useState(false);
+    const [voiceLoading, setVoiceLoading] = useState(false);
+    const [voiceStatus, setVoiceStatus] = useState('');
+    const mediaRecorderRef = useRef(null);
+    const audioChunksRef = useRef([]);
+    const mediaStreamRef = useRef(null);
 
     const getallproducts = async () => {
         if (!userid || !token) return;
@@ -118,6 +124,161 @@ const Billing = () => {
         getbillno();
     }, [userid, token]);
 
+    useEffect(() => {
+        return () => {
+            if (mediaStreamRef.current) {
+                mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+            }
+        };
+    }, []);
+
+    const applyVoiceBillResult = (data) => {
+        if (data.customer_id) {
+            setSelectedCustomer(data.customer_id);
+        }
+
+        const nextCart = cart.map((item) => ({ ...item }));
+        const warnings = [];
+        let addedCount = 0;
+
+        for (const spokenItem of data.items || []) {
+            const product = products.find((p) => p.productid === spokenItem.productid);
+            if (!product || product.quantity <= 0) {
+                warnings.push(`${spokenItem.productname} (out of stock)`);
+                continue;
+            }
+
+            const existing = nextCart.find((c) => c.productid === product.productid);
+            const currentCount = existing ? existing.count : 0;
+            const availableToAdd = product.quantity - currentCount;
+
+            if (availableToAdd <= 0) {
+                warnings.push(`${product.productname} (max stock reached)`);
+                continue;
+            }
+
+            const addQty = Math.min(Number(spokenItem.quantity) || 1, availableToAdd);
+            if (addQty < (Number(spokenItem.quantity) || 1)) {
+                warnings.push(`${product.productname} capped at ${availableToAdd} left`);
+            }
+
+            if (existing) {
+                existing.count += addQty;
+            } else {
+                nextCart.push({
+                    productid: product.productid,
+                    count: addQty,
+                    productname: product.productname,
+                    productprice: product.price,
+                });
+            }
+            addedCount += addQty;
+        }
+
+        const nextTotal = nextCart.reduce(
+            (sum, item) => sum + Number(item.productprice) * Number(item.count),
+            0
+        );
+        setCart(nextCart);
+        setTotal(nextTotal);
+
+        const unmatched = data.unmatched || [];
+        if (unmatched.length > 0) {
+            warnings.push(`Not found: ${unmatched.join(', ')}`);
+        }
+
+        const heardText = data.transcript ? `Heard: "${data.transcript}". ` : '';
+        const summaryText = `Added ${addedCount} item(s) to bill.`;
+        const warningText = warnings.length > 0 ? ` (${warnings.join('; ')})` : '';
+        setVoiceStatus(`${heardText}${summaryText}${warningText}`);
+    };
+
+    const sendVoiceAudio = async (audioBlob) => {
+        setVoiceLoading(true);
+        setVoiceStatus('Understanding your voice order...');
+        try {
+            const base64Audio = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                    const result = String(reader.result || '');
+                    const commaIdx = result.indexOf(',');
+                    resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+                };
+                reader.onerror = () => reject(new Error('Failed to read audio'));
+                reader.readAsDataURL(audioBlob);
+            });
+
+            const response = await api.post(
+                '/genie/voice-bill',
+                {
+                    audio_base64: base64Audio,
+                    mime_type: audioBlob.type || 'audio/webm',
+                },
+                { headers: { authorization: `Bearer ${token}` } }
+            );
+            applyVoiceBillResult(response.data);
+        } catch (err) {
+            if (err.response?.status === 401) {
+                handleLogout(true);
+                return;
+            }
+            console.error(err);
+            setVoiceStatus(err.response?.data?.message || 'Could not process voice order.');
+        } finally {
+            setVoiceLoading(false);
+        }
+    };
+
+    const handleVoiceBillClick = async () => {
+        if (voiceLoading) return;
+
+        if (recording) {
+            mediaRecorderRef.current?.stop();
+            setRecording(false);
+            return;
+        }
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            alert('Voice recording is not supported in this browser.');
+            return;
+        }
+
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            mediaStreamRef.current = stream;
+            audioChunksRef.current = [];
+
+            const recorder = new MediaRecorder(stream);
+            mediaRecorderRef.current = recorder;
+
+            recorder.ondataavailable = (event) => {
+                if (event.data && event.data.size > 0) {
+                    audioChunksRef.current.push(event.data);
+                }
+            };
+
+            recorder.onstop = () => {
+                stream.getTracks().forEach((track) => track.stop());
+                mediaStreamRef.current = null;
+                const audioBlob = new Blob(audioChunksRef.current, {
+                    type: recorder.mimeType || 'audio/webm',
+                });
+                if (audioBlob.size > 0) {
+                    sendVoiceAudio(audioBlob);
+                } else {
+                    setVoiceStatus('No audio captured. Please try again.');
+                }
+            };
+
+            recorder.start();
+            setRecording(true);
+            setVoiceStatus('Listening... Speak items and quantities (English or Telugu), then click Stop.');
+        } catch (err) {
+            console.error(err);
+            setVoiceStatus('Microphone permission denied or unavailable.');
+        }
+    };
+
     const filteredProducts = products.filter((product) => {
         const matchesCategory = filterCategory === '' || product.category === filterCategory;
         const query = searchQuery.trim().toLowerCase();
@@ -133,6 +294,22 @@ const Billing = () => {
                 <div className="billing-bill-header">
                     <h2 className="billing-card-title">Current Bill</h2>
                     <span className="billing-bill-no">Bill #{billno}</span>
+                </div>
+
+                <div className="voice-bill-box">
+                    <button
+                        type="button"
+                        className={`voice-bill-btn ${recording ? 'recording' : ''}`}
+                        disabled={voiceLoading}
+                        onClick={handleVoiceBillClick}
+                    >
+                        {voiceLoading
+                            ? 'Processing Voice...'
+                            : recording
+                            ? '⏹ Stop & Add to Bill'
+                            : '🎙️ Voice Bill (EN / తెలుగు)'}
+                    </button>
+                    {voiceStatus && <p className="voice-bill-status">{voiceStatus}</p>}
                 </div>
 
                 <div className="billing-customer-field">
