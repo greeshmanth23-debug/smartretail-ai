@@ -82,6 +82,20 @@ const Dashboard = () => {
   const [productSalesData, setProductSalesData] = useState([]);
   const [productProfitData, setProductProfitData] = useState([]);
   const [inventoryValue, setInventoryValue] = useState([]);
+  const [summary, setSummary] = useState({
+    lowStockCount: 0,
+    todaySales: 0,
+    weeklyCustomersVisited: 0,
+    weeklyRegisteredCustomers: 0,
+    weeklyWalkInCount: 0,
+    totalProducts: 0,
+  });
+  const [insights, setInsights] = useState({
+    generated_at: '',
+    notifications: [],
+    dashboard_hints: [],
+  });
+  const [insightsLoading, setInsightsLoading] = useState(false);
   const [guideLang, setGuideLang] = useState('both');
   const getweekdays = () => {
     const weekStart = new Date();
@@ -193,11 +207,57 @@ const Dashboard = () => {
       console.error(err);
     }
   }
+  const getdashboardsummary = async () => {
+    if (!userid || !token) return;
+    try {
+      const response = await api.get(`/dashboard-summary/${userid}`, {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      if (response.data) {
+        setSummary(response.data);
+      }
+    } catch (err) {
+      if (err.response?.status === 401) handleLogout(true);
+      console.error(err);
+    }
+  };
+  const getrealtimeinsights = async (forceRefresh = false) => {
+    if (!userid || !token) return;
+    try {
+      setInsightsLoading(true);
+      const response = await api.post(
+        '/genie/insights',
+        { force_refresh: forceRefresh },
+        { headers: { authorization: `Bearer ${token}` } }
+      );
+      if (response.data) {
+        setInsights({
+          generated_at: response.data.generated_at || '',
+          notifications: response.data.notifications || [],
+          dashboard_hints: response.data.dashboard_hints || [],
+        });
+      }
+    } catch (err) {
+      if (err.response?.status === 401) handleLogout(true);
+      console.error(err);
+    } finally {
+      setInsightsLoading(false);
+    }
+  };
   useEffect(() => {
     getweeklysales();
     getallproductsales();
     getproductwiseprofit();
     getinventoryvalue();
+    getdashboardsummary();
+    getrealtimeinsights(false);
+
+    const interval = setInterval(() => {
+      getdashboardsummary();
+      getrealtimeinsights(false);
+    }, 60000);
+
+    return () => clearInterval(interval);
   }, [userid, token]);
 
   const totalWeeklySales = salesData.reduce((acc, item) => acc + (Number(item.sum) || 0), 0);
@@ -258,6 +318,56 @@ const Dashboard = () => {
           </button>
         </div>
       </section>
+
+      <section className="dashboard-section">
+        <h3 className="dashboard-section-title">Live Store Overview</h3>
+        <div className="dashboard-kpi-grid">
+          <button
+            type="button"
+            className="dashboard-kpi-card"
+            onClick={() => navigate('/inventory')}
+          >
+            <span className="kpi-label">Low Stock Items</span>
+            <strong className={`kpi-value ${summary.lowStockCount > 0 ? 'kpi-warn' : 'kpi-ok'}`}>
+              {summary.lowStockCount}
+            </strong>
+            <span className="kpi-subtext">Products with 5 or fewer units</span>
+          </button>
+
+          <button
+            type="button"
+            className="dashboard-kpi-card"
+            onClick={() => navigate('/salesreport')}
+          >
+            <span className="kpi-label">Today&apos;s Sales</span>
+            <strong className="kpi-value kpi-blue">{formatCurrency(summary.todaySales)}</strong>
+            <span className="kpi-subtext">Revenue billed today</span>
+          </button>
+
+          <button
+            type="button"
+            className="dashboard-kpi-card"
+            onClick={() => navigate('/customersreport')}
+          >
+            <span className="kpi-label">Customers This Week</span>
+            <strong className="kpi-value">{summary.weeklyCustomersVisited}</strong>
+            <span className="kpi-subtext">
+              {summary.weeklyRegisteredCustomers} registered · {summary.weeklyWalkInCount} walk-in
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="dashboard-kpi-card"
+            onClick={() => navigate('/inventory')}
+          >
+            <span className="kpi-label">Total Products</span>
+            <strong className="kpi-value">{summary.totalProducts}</strong>
+            <span className="kpi-subtext">Items listed in inventory</span>
+          </button>
+        </div>
+      </section>
+
       <section className="dashboard-section">
         <h3 className="dashboard-section-title">Analytics</h3>
         <div className="dashboard-charts-grid">
@@ -422,6 +532,78 @@ const Dashboard = () => {
                   <Legend verticalAlign="top" height={32} iconType="circle" />
                 </PieChart>
               </ResponsiveContainer>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section className="dashboard-section">
+        <div className="live-section-header">
+          <div>
+            <h3 className="dashboard-section-title">Real-Time Alerts &amp; AI Hints</h3>
+            <span className="live-updated-text">
+              Auto-updates from live store data{insights.generated_at ? ` · Last updated ${insights.generated_at}` : ''}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn-back-reports"
+            disabled={insightsLoading}
+            onClick={() => {
+              getdashboardsummary();
+              getrealtimeinsights(true);
+            }}
+          >
+            {insightsLoading ? 'Refreshing...' : '↻ Refresh Now'}
+          </button>
+        </div>
+
+        <div className="dashboard-live-grid">
+          <div className="dashboard-live-card">
+            <div className="live-card-top">
+              <h4>Store Notifications</h4>
+              <span className="chart-kpi-badge chart-kpi-blue">
+                {insights.notifications.length} active
+              </span>
+            </div>
+            {insights.notifications.length === 0 ? (
+              <p className="live-empty-ok">All products are healthy in stock and not expiring soon.</p>
+            ) : (
+              <div className="live-alerts-list">
+                {insights.notifications.map((alertItem, idx) => (
+                  <div
+                    key={idx}
+                    className={`live-alert-item live-alert-${alertItem.severity}`}
+                  >
+                    <strong>{alertItem.title}</strong>
+                    <span>{alertItem.message}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="dashboard-live-card">
+            <div className="live-card-top">
+              <h4>Genie AI Hints</h4>
+              <button
+                type="button"
+                className="live-open-genie-btn"
+                onClick={() => navigate('/genie')}
+              >
+                Ask Genie →
+              </button>
+            </div>
+            {insightsLoading && insights.dashboard_hints.length === 0 ? (
+              <p className="page-empty">Generating real-time hints...</p>
+            ) : insights.dashboard_hints.length === 0 ? (
+              <p className="page-empty">No hints available yet. Add products or bills to start.</p>
+            ) : (
+              <ul className="live-hints-list">
+                {insights.dashboard_hints.map((hint, idx) => (
+                  <li key={idx}>{hint}</li>
+                ))}
+              </ul>
             )}
           </div>
         </div>

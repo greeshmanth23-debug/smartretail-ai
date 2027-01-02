@@ -1,7 +1,8 @@
 import base64
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import os
 import re
+import time
 from typing import Literal
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel
@@ -68,6 +69,40 @@ class VoiceLearnMapping(BaseModel):
 class VoiceLearnRequest(BaseModel):
     userid: str
     mappings: list[VoiceLearnMapping] = []
+
+
+class InsightSuggestion(BaseModel):
+    title: str
+    category: str
+    product_focus: str | None = None
+    advice: str
+
+
+class AlertNotification(BaseModel):
+    type: str
+    severity: str
+    title: str
+    message: str
+
+
+class AIGeneratedInsights(BaseModel):
+    dashboard_hints: list[str] = []
+    sales_suggestions: list[InsightSuggestion] = []
+
+
+class InsightsRequest(BaseModel):
+    userid: str
+    force_refresh: bool = False
+
+
+class GenieInsightsResponse(BaseModel):
+    generated_at: str
+    notifications: list[AlertNotification] = []
+    dashboard_hints: list[str] = []
+    sales_suggestions: list[InsightSuggestion] = []
+
+
+_insights_cache: dict[str, dict] = {}
 
 
 SYSTEM_INSTRUCTION = (
@@ -355,7 +390,12 @@ def parse_voice_bill(
                 response_schema=VoiceBillResponse,
             ),
         )
-        parsed = response.parsed or VoiceBillResponse.model_validate_json(response.text)
+        if response.parsed:
+            parsed = response.parsed
+        elif response.text:
+            parsed = VoiceBillResponse.model_validate_json(response.text)
+        else:
+            raise ValueError("Empty voice response from model")
         print(
             f"[VOICE BILL] shop={shop_name!r} bytes={len(audio_bytes)} mime={clean_mime} "
             f"transcript={parsed.transcript!r} items={parsed.items} unmatched={parsed.unmatched}"
@@ -462,3 +502,272 @@ def learn_voice_mappings(
 
     saved_count = _save_voice_mappings(db, req.userid, valid_pairs)
     return {"message": "Learned voice mappings saved", "saved": saved_count}
+
+
+def _to_naive_utc(dt):
+    if not isinstance(dt, datetime):
+        return None
+    if dt.tzinfo is not None:
+        return dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt
+
+
+def _get_doc_dt(doc):
+    created = _to_naive_utc(doc.get("createdAt"))
+    if created:
+        return created
+    oid = doc.get("_id")
+    if hasattr(oid, "generation_time"):
+        return _to_naive_utc(oid.generation_time)
+    return None
+
+
+@app.post("/insights", response_model=GenieInsightsResponse)
+def get_realtime_insights(
+    req: InsightsRequest,
+    x_internal_key: str | None = Header(default=None),
+):
+    if INTERNAL_API_SECRET and x_internal_key != INTERNAL_API_SECRET:
+        raise HTTPException(status_code=403, detail="Forbidden: invalid internal key")
+
+    if not req.userid.strip():
+        raise HTTPException(status_code=400, detail="userid is required")
+
+    db = get_db()
+    shop_user = db["users"].find_one({"userid": req.userid}, {"_id": 1, "shopname": 1, "username": 1})
+    if not shop_user:
+        raise HTTPException(status_code=404, detail="Shop user not found")
+
+    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+    today_local = datetime.now().strftime("%Y-%m-%d")
+    soon_cutoff = now_utc + timedelta(days=7)
+
+    products = list(db["products"].find({"userid": req.userid}))
+    bills = list(db["bills"].find({"userid": req.userid}))
+    customers = list(db["customers"].find({"userid": req.userid}))
+
+    # 1. Deterministic real-time notifications (expiry & stock alerts)
+    notifications: list[AlertNotification] = []
+    total_qty = 0
+    product_stats = {}
+
+    for p in products:
+        pid = p.get("productid")
+        pname = p.get("productname") or "Item"
+        qty = int(p.get("quantity") or 0)
+        price = float(p.get("price") or 0)
+        cost = float(p.get("purchase_cost") or 0)
+        total_qty += qty
+
+        if pid:
+            product_stats[pid] = {
+                "name": pname,
+                "category": p.get("category") or "other",
+                "stock": qty,
+                "price": price,
+                "purchase_cost": cost,
+                "margin": round(price - cost, 2),
+                "expiry": _to_naive_utc(p.get("expirydate")),
+                "units_sold": 0,
+                "revenue": 0.0,
+            }
+
+        exp = _to_naive_utc(p.get("expirydate"))
+        if exp:
+            exp_str = exp.strftime("%Y-%m-%d")
+            if exp < now_utc:
+                notifications.append(
+                    AlertNotification(
+                        type="expired",
+                        severity="critical",
+                        title=f"{pname} Expired",
+                        message=f"Expired on {exp_str} with {qty} unit(s) still in stock.",
+                    )
+                )
+            elif exp <= soon_cutoff:
+                days_left = max(0, (exp.date() - now_utc.date()).days)
+                notifications.append(
+                    AlertNotification(
+                        type="expiring_soon",
+                        severity="warning",
+                        title=f"{pname} Expiring Soon",
+                        message=f"Expires on {exp_str} ({days_left} day(s) left, {qty} in stock).",
+                    )
+                )
+
+        if qty <= 0:
+            notifications.append(
+                AlertNotification(
+                    type="out_of_stock",
+                    severity="critical",
+                    title=f"{pname} Out of Stock",
+                    message="0 units remaining — reorder immediately so billing doesn't pause.",
+                )
+            )
+        elif qty <= 5:
+            notifications.append(
+                AlertNotification(
+                    type="low_stock",
+                    severity="warning",
+                    title=f"Low Stock: {pname}",
+                    message=f"Only {qty} unit(s) remaining — consider reordering soon.",
+                )
+            )
+
+    # 2. Compute real-time sales patterns (by product, day-of-week, and hour)
+    total_revenue = 0.0
+    weekday_sales: dict[str, float] = {}
+    hour_sales: dict[int, float] = {}
+
+    for bill in bills:
+        bill_total = float(bill.get("total") or 0)
+        total_revenue += bill_total
+
+        bill_dt = bill.get("createdAt") or _get_doc_dt(bill)
+        if isinstance(bill_dt, datetime):
+            local_dt = bill_dt.astimezone() if bill_dt.tzinfo else bill_dt
+            day_name = local_dt.strftime("%A")
+            weekday_sales[day_name] = weekday_sales.get(day_name, 0.0) + bill_total
+            hour_sales[local_dt.hour] = hour_sales.get(local_dt.hour, 0.0) + bill_total
+
+        for item in bill.get("cart") or []:
+            pid = item.get("productid")
+            count = int(item.get("count") or 0)
+            unit_price = float(item.get("productprice") or item.get("price") or 0)
+            if pid in product_stats:
+                product_stats[pid]["units_sold"] += count
+                product_stats[pid]["revenue"] += unit_price * count
+
+    fingerprint = f"{len(products)}:{total_qty}:{len(bills)}:{round(total_revenue, 2)}:{len(customers)}:{today_local}"
+    cached = _insights_cache.get(req.userid)
+    now_epoch = time.time()
+
+    if (
+        not req.force_refresh
+        and cached
+        and cached.get("fingerprint") == fingerprint
+        and (now_epoch - cached.get("ts", 0)) < 180
+    ):
+        return GenieInsightsResponse(
+            generated_at=cached["generated_at"],
+            notifications=notifications,
+            dashboard_hints=cached["dashboard_hints"],
+            sales_suggestions=cached["sales_suggestions"],
+        )
+
+    shop_name = shop_user.get("shopname") or "Retail Store"
+    peak_day = max(weekday_sales.items(), key=lambda x: x[1])[0] if weekday_sales else "No data yet"
+    peak_hour = (
+        f"{max(hour_sales.items(), key=lambda x: x[1])[0]:02d}:00"
+        if hour_sales
+        else "No data yet"
+    )
+    product_summary_lines = (
+        "\n".join(
+            f"- {s['name']} ({s['category']}): stock={s['stock']}, price=₹{s['price']}, "
+            f"cost=₹{s['purchase_cost']}, profit_per_unit=₹{s['margin']}, "
+            f"units_sold={s['units_sold']}, revenue=₹{round(s['revenue'], 2)}, "
+            f"expiry={s['expiry'].strftime('%Y-%m-%d') if s['expiry'] else 'none'}"
+            for s in product_stats.values()
+        )
+        or "- No products added yet"
+    )
+    alert_summary = "\n".join(f"- [{n.severity}] {n.title}: {n.message}" for n in notifications) or "- All stock & expiry healthy"
+
+    prompt = (
+        f"You are Genie, a real-time retail AI advisor for \"{shop_name}\".\n"
+        f"Today's date: {today_local}\n"
+        f"Total products: {len(products)} | Total bills: {len(bills)} | Total revenue: ₹{round(total_revenue, 2)} | Registered customers: {len(customers)}\n"
+        f"Peak sales day so far: {peak_day} | Peak sales hour so far: {peak_hour}\n\n"
+        f"Product Performance & Stock:\n{product_summary_lines}\n\n"
+        f"Current Stock & Expiry Alerts:\n{alert_summary}\n\n"
+        "Generate JSON with:\n"
+        "1. `dashboard_hints`: 3 short, practical 1-sentence hints for the dashboard right now based strictly on this shop's real numbers.\n"
+        "2. `sales_suggestions`: 3 to 4 concrete suggestions explaining:\n"
+        "   - How to boost sales of specific products (mention real product names, bundles, clearance for expiring items, or margin tips)\n"
+        "   - When sales peak or when to restock/promote based on real data (never invent fake products or numbers).\n"
+        "   Set `category` to one of: 'Sales Growth', 'Peak Timing', 'Expiry Clearance', 'Inventory Move'."
+    )
+
+    ai_hints: list[str] = []
+    ai_suggestions: list[InsightSuggestion] = []
+
+    try:
+        response = client.models.generate_content(
+            model=GEMINI_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                temperature=0.3,
+                response_mime_type="application/json",
+                response_schema=AIGeneratedInsights,
+            ),
+        )
+        if response.parsed:
+            parsed = response.parsed
+        elif response.text:
+            parsed = AIGeneratedInsights.model_validate_json(response.text)
+        else:
+            raise ValueError("Empty insights response from model")
+        ai_hints = [h.strip() for h in parsed.dashboard_hints if h.strip()][:4]
+        ai_suggestions = parsed.sales_suggestions[:5]
+    except Exception as err:
+        print(f"[INSIGHTS FALLBACK] {err}")
+
+    total_bills = len(bills)
+
+    if not ai_hints:
+        if notifications:
+            ai_hints.append(f"Priority: {notifications[0].title} — {notifications[0].message}")
+        if total_bills > 0:
+            ai_hints.append(f"Peak sales observed on {peak_day} around {peak_hour} (₹{round(total_revenue, 2)} total revenue).")
+        else:
+            ai_hints.append("Generate your first bill to unlock live peak-hour and best-seller AI insights.")
+        if product_stats:
+            top_item = max(product_stats.values(), key=lambda s: s["units_sold"])
+            ai_hints.append(f"{top_item['name']} leads your store with {top_item['units_sold']} unit(s) sold (₹{top_item['margin']} profit/unit).")
+
+    if not ai_suggestions:
+        if product_stats:
+            top_item = max(product_stats.values(), key=lambda s: s["units_sold"])
+            ai_suggestions.append(
+                InsightSuggestion(
+                    title=f"Grow {top_item['name']} Sales",
+                    category="Sales Growth",
+                    product_focus=top_item["name"],
+                    advice=f"{top_item['name']} has sold {top_item['units_sold']} unit(s) at ₹{top_item['margin']} profit/unit. Highlight it near checkout or offer a multi-pack discount.",
+                )
+            )
+        if total_bills > 0:
+            ai_suggestions.append(
+                InsightSuggestion(
+                    title="Prepare Stock Before Peak Hours",
+                    category="Peak Timing",
+                    product_focus=None,
+                    advice=f"Your busiest sales window so far is {peak_day} around {peak_hour}. Keep fast-moving items stocked ahead of that window.",
+                )
+            )
+        if not ai_suggestions:
+            ai_suggestions.append(
+                InsightSuggestion(
+                    title="Add Products & Record Bills",
+                    category="Inventory Move",
+                    product_focus=None,
+                    advice="Once you add inventory and create bills, Genie will analyze best-selling items, peak hours, and bundle opportunities in real time.",
+                )
+            )
+
+    generated_at = datetime.now().strftime("%I:%M %p")
+    _insights_cache[req.userid] = {
+        "fingerprint": fingerprint,
+        "ts": now_epoch,
+        "generated_at": generated_at,
+        "dashboard_hints": ai_hints,
+        "sales_suggestions": ai_suggestions,
+    }
+
+    return GenieInsightsResponse(
+        generated_at=generated_at,
+        notifications=notifications,
+        dashboard_hints=ai_hints,
+        sales_suggestions=ai_suggestions,
+    )

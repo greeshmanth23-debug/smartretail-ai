@@ -85,7 +85,42 @@ const Genie = () => {
     });
     const [input, setInput] = useState('');
     const [loading, setLoading] = useState(false);
+    const [suggestions, setSuggestions] = useState([]);
+    const [suggestionsUpdatedAt, setSuggestionsUpdatedAt] = useState('');
+    const [suggestionsLoading, setSuggestionsLoading] = useState(false);
     const messagesEndRef = useRef(null);
+
+    const fetchSuggestions = async (forceRefresh = false) => {
+        if (!token) return;
+        try {
+            setSuggestionsLoading(true);
+            const response = await api.post(
+                '/genie/insights',
+                { force_refresh: forceRefresh },
+                { headers: { authorization: `Bearer ${token}` } }
+            );
+            if (response.data) {
+                setSuggestions(response.data.sales_suggestions || []);
+                setSuggestionsUpdatedAt(response.data.generated_at || '');
+            }
+        } catch (error) {
+            if (error.response?.status === 401) {
+                handleLogout(true);
+                return;
+            }
+            console.error('Failed to fetch Genie suggestions:', error);
+        } finally {
+            setSuggestionsLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchSuggestions(false);
+        const interval = setInterval(() => {
+            fetchSuggestions(false);
+        }, 60000);
+        return () => clearInterval(interval);
+    }, [userid, token]);
 
     useEffect(() => {
         if (chatStorageKey) {
@@ -159,7 +194,7 @@ const Genie = () => {
             <div className="dashboard-banner genie-banner">
                 <div>
                     <h2>Genie AI Assistant</h2>
-                    <p>Ask questions about {shopname || 'your store'} using your live inventory, sales, and customer data.</p>
+                    <p>Ask questions and view live AI sales &amp; peak-timing strategies for {shopname || 'your store'}.</p>
                 </div>
                 <button
                     type="button"
@@ -185,63 +220,119 @@ const Genie = () => {
                 ))}
             </div>
 
-            <div className="genie-chat-card">
-                <div className="genie-messages">
-                    {messages.map((msg, index) => (
-                        <div
-                            key={index}
-                            className={`genie-msg ${msg.sender === 'user' ? 'genie-msg-user' : 'genie-msg-ai'}`}
-                        >
+            <div className="genie-workspace-grid">
+                <div className="genie-chat-card">
+                    <div className="genie-messages">
+                        {messages.map((msg, index) => (
                             <div
-                                className={`genie-bubble ${
-                                    msg.sender === 'user'
-                                        ? 'genie-bubble-user'
-                                        : msg.isError
-                                        ? 'genie-bubble-error'
-                                        : 'genie-bubble-ai'
-                                }`}
+                                key={index}
+                                className={`genie-msg ${msg.sender === 'user' ? 'genie-msg-user' : 'genie-msg-ai'}`}
                             >
-                                <span className="genie-sender-label">
-                                    {msg.sender === 'user' ? name || 'You' : 'Genie AI'}
-                                </span>
-                                <div className="genie-rich-text">
-                                    {msg.sender === 'user' ? (
-                                        <p className="genie-paragraph">{msg.text}</p>
-                                    ) : (
-                                        renderFormattedText(msg.text)
-                                    )}
+                                <div
+                                    className={`genie-bubble ${
+                                        msg.sender === 'user'
+                                            ? 'genie-bubble-user'
+                                            : msg.isError
+                                            ? 'genie-bubble-error'
+                                            : 'genie-bubble-ai'
+                                    }`}
+                                >
+                                    <span className="genie-sender-label">
+                                        {msg.sender === 'user' ? name || 'You' : 'Genie AI'}
+                                    </span>
+                                    <div className="genie-rich-text">
+                                        {msg.sender === 'user' ? (
+                                            <p className="genie-paragraph">{msg.text}</p>
+                                        ) : (
+                                            renderFormattedText(msg.text)
+                                        )}
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                    ))}
+                        ))}
 
-                    {loading && (
-                        <div className="genie-msg genie-msg-ai">
-                            <div className="genie-bubble genie-bubble-ai genie-bubble-loading">
-                                <span className="genie-sender-label">Genie AI</span>
-                                <p className="genie-paragraph">Checking your shop data and thinking...</p>
+                        {loading && (
+                            <div className="genie-msg genie-msg-ai">
+                                <div className="genie-bubble genie-bubble-ai genie-bubble-loading">
+                                    <span className="genie-sender-label">Genie AI</span>
+                                    <p className="genie-paragraph">Checking your shop data and thinking...</p>
+                                </div>
                             </div>
-                        </div>
-                    )}
-                    <div ref={messagesEndRef} />
+                        )}
+                        <div ref={messagesEndRef} />
+                    </div>
+
+                    <form className="genie-input-bar" onSubmit={handleSubmit}>
+                        <input
+                            type="text"
+                            placeholder="Ask Genie about stock, expiry, sales, profit, or customers..."
+                            value={input}
+                            onChange={(e) => setInput(e.target.value)}
+                            disabled={loading}
+                        />
+                        <button
+                            type="submit"
+                            className="btn-primary-blue"
+                            disabled={loading || !input.trim()}
+                        >
+                            {loading ? 'Sending...' : 'Send'}
+                        </button>
+                    </form>
                 </div>
 
-                <form className="genie-input-bar" onSubmit={handleSubmit}>
-                    <input
-                        type="text"
-                        placeholder="Ask Genie about stock, expiry, sales, profit, or customers..."
-                        value={input}
-                        onChange={(e) => setInput(e.target.value)}
-                        disabled={loading}
-                    />
-                    <button
-                        type="submit"
-                        className="btn-primary-blue"
-                        disabled={loading || !input.trim()}
-                    >
-                        {loading ? 'Sending...' : 'Send'}
-                    </button>
-                </form>
+                <aside className="genie-suggestions-card">
+                    <div className="genie-suggestions-header">
+                        <div>
+                            <h3>Real-Time AI Suggestions</h3>
+                            <span className="live-updated-text">
+                                {suggestionsUpdatedAt ? `Updated ${suggestionsUpdatedAt}` : 'Live store analysis'}
+                            </span>
+                        </div>
+                        <button
+                            type="button"
+                            className="btn-outline-edit"
+                            disabled={suggestionsLoading}
+                            onClick={() => fetchSuggestions(true)}
+                        >
+                            {suggestionsLoading ? '...' : '↻ Refresh'}
+                        </button>
+                    </div>
+
+                    <div className="genie-suggestions-list">
+                        {suggestionsLoading && suggestions.length === 0 ? (
+                            <p className="page-empty">Analyzing your sales &amp; stock...</p>
+                        ) : suggestions.length === 0 ? (
+                            <p className="page-empty">No suggestions yet.</p>
+                        ) : (
+                            suggestions.map((item, idx) => (
+                                <div key={idx} className="genie-suggestion-item">
+                                    <div className="genie-suggestion-tags">
+                                        <span className="genie-tag-category">{item.category}</span>
+                                        {item.product_focus && (
+                                            <span className="genie-tag-product">{item.product_focus}</span>
+                                        )}
+                                    </div>
+                                    <h4>{item.title}</h4>
+                                    <p>{item.advice}</p>
+                                    <button
+                                        type="button"
+                                        className="genie-ask-btn"
+                                        disabled={loading}
+                                        onClick={() =>
+                                            sendMessage(
+                                                `Give me a detailed step-by-step plan for: ${item.title}${
+                                                    item.product_focus ? ` (${item.product_focus})` : ''
+                                                }`
+                                            )
+                                        }
+                                    >
+                                        Ask Genie for details →
+                                    </button>
+                                </div>
+                            ))
+                        )}
+                    </div>
+                </aside>
             </div>
         </div>
     );

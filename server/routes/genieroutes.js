@@ -130,4 +130,35 @@ genieRoutes.post('/genie/voice-learn', authMiddleware, async (req, res) => {
     }
 });
 
+genieRoutes.post('/genie/insights', authMiddleware, async (req, res) => {
+    try {
+        const forceRefresh = Boolean(req.body?.force_refresh);
+        const headers = { 'Content-Type': 'application/json' };
+        if (INTERNAL_API_SECRET) {
+            headers['X-Internal-Key'] = INTERNAL_API_SECRET;
+        }
+
+        const aiResponse = await fetch(`${AI_SERVICE_URL}/insights`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+                userid: req.userid,
+                force_refresh: forceRefresh,
+            }),
+        });
+
+        const data = await aiResponse.json();
+        if (!aiResponse.ok) {
+            return res.status(aiResponse.status).json({
+                message: data.detail || 'Genie insights error',
+            });
+        }
+
+        res.status(200).json(data);
+    } catch (error) {
+        console.error('Error fetching Genie insights:', error);
+        res.status(502).json({ message: 'Genie AI service is unavailable' });
+    }
+});
+
 export default genieRoutes;
