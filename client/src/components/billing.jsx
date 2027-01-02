@@ -25,6 +25,9 @@ const Billing = () => {
     const [recording, setRecording] = useState(false);
     const [voiceLoading, setVoiceLoading] = useState(false);
     const [voiceStatus, setVoiceStatus] = useState('');
+    const [unmatchedPhrases, setUnmatchedPhrases] = useState([]);
+    const [teachTargets, setTeachTargets] = useState({});
+    const [voiceTranscripts, setVoiceTranscripts] = useState([]);
     const mediaRecorderRef = useRef(null);
     const audioChunksRef = useRef([]);
     const mediaStreamRef = useRef(null);
@@ -93,10 +96,23 @@ const Billing = () => {
             const response = await api.post(`/generatebill/${userid}`, { cart, total, customerid: selectedcustomer }, {
                 headers: { authorization: `Bearer ${token}` },
             });
+
+            if (voiceTranscripts.length === 1 && cart.length === 1) {
+                api.post(
+                    '/genie/voice-learn',
+                    { mappings: [{ phrase: voiceTranscripts[0], productid: cart[0].productid }] },
+                    { headers: { authorization: `Bearer ${token}` } }
+                ).catch((learnErr) => console.error('Voice auto-learn skipped:', learnErr));
+            }
+
             alert("bill generated successfully");
             setCart([]);
             setTotal(0);
             setSelectedCustomer("none");
+            setVoiceStatus('');
+            setUnmatchedPhrases([]);
+            setTeachTargets({});
+            setVoiceTranscripts([]);
             getbillno();
             getallproducts();
         } catch (err) {
@@ -183,14 +199,43 @@ const Billing = () => {
         setTotal(nextTotal);
 
         const unmatched = data.unmatched || [];
+        setUnmatchedPhrases(unmatched);
         if (unmatched.length > 0) {
             warnings.push(`Not found: ${unmatched.join(', ')}`);
+        }
+        if (data.transcript) {
+            setVoiceTranscripts((prev) => [...prev, data.transcript]);
         }
 
         const heardText = data.transcript ? `Heard: "${data.transcript}". ` : '';
         const summaryText = `Added ${addedCount} item(s) to bill.`;
         const warningText = warnings.length > 0 ? ` (${warnings.join('; ')})` : '';
         setVoiceStatus(`${heardText}${summaryText}${warningText}`);
+    };
+
+    const handleTeachPhrase = async (phrase) => {
+        const targetProductId = teachTargets[phrase];
+        if (!targetProductId) return;
+        const product = products.find((p) => p.productid === targetProductId);
+        if (!product) return;
+
+        try {
+            await api.post(
+                '/genie/voice-learn',
+                { mappings: [{ phrase, productid: product.productid }] },
+                { headers: { authorization: `Bearer ${token}` } }
+            );
+            addtocart(product);
+            setUnmatchedPhrases((prev) => prev.filter((item) => item !== phrase));
+            setVoiceStatus(`Learned "${phrase}" → "${product.productname}" for your shop and added 1 unit to bill.`);
+        } catch (err) {
+            if (err.response?.status === 401) {
+                handleLogout(true);
+                return;
+            }
+            console.error(err);
+            alert(err.response?.data?.message || 'Failed to save learned phrase');
+        }
     };
 
     const sendVoiceAudio = async (audioBlob) => {
@@ -216,6 +261,7 @@ const Billing = () => {
                 },
                 { headers: { authorization: `Bearer ${token}` } }
             );
+            console.log('Voice bill response:', response.data);
             applyVoiceBillResult(response.data);
         } catch (err) {
             if (err.response?.status === 401) {
@@ -244,7 +290,14 @@ const Billing = () => {
         }
 
         try {
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const stream = await navigator.mediaDevices.getUserMedia({
+                audio: {
+                    noiseSuppression: true,
+                    echoCancellation: true,
+                    autoGainControl: true,
+                    channelCount: 1,
+                },
+            });
             mediaStreamRef.current = stream;
             audioChunksRef.current = [];
 
@@ -270,9 +323,9 @@ const Billing = () => {
                 }
             };
 
-            recorder.start();
+            recorder.start(250);
             setRecording(true);
-            setVoiceStatus('Listening... Speak items and quantities (English or Telugu), then click Stop.');
+            setVoiceStatus('Listening... Wait a moment, speak clearly (e.g. "2 apples" or "rendu apple"), then click Stop.');
         } catch (err) {
             console.error(err);
             setVoiceStatus('Microphone permission denied or unavailable.');
@@ -310,6 +363,41 @@ const Billing = () => {
                             : '🎙️ Voice Bill (EN / తెలుగు)'}
                     </button>
                     {voiceStatus && <p className="voice-bill-status">{voiceStatus}</p>}
+                    {unmatchedPhrases.length > 0 && (
+                        <div className="voice-teach-list">
+                            {unmatchedPhrases.map((phrase) => (
+                                <div key={phrase} className="voice-teach-row">
+                                    <span className="voice-teach-label">
+                                        Teach &ldquo;{phrase}&rdquo;:
+                                    </span>
+                                    <select
+                                        value={teachTargets[phrase] || ''}
+                                        onChange={(e) =>
+                                            setTeachTargets((prev) => ({
+                                                ...prev,
+                                                [phrase]: e.target.value,
+                                            }))
+                                        }
+                                    >
+                                        <option value="">Select product...</option>
+                                        {products.map((p) => (
+                                            <option key={p.productid} value={p.productid}>
+                                                {p.productname}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <button
+                                        type="button"
+                                        className="btn-outline-edit"
+                                        disabled={!teachTargets[phrase]}
+                                        onClick={() => handleTeachPhrase(phrase)}
+                                    >
+                                        Save &amp; Add
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                 </div>
 
                 <div className="billing-customer-field">

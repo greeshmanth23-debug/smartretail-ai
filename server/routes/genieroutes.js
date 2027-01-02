@@ -95,4 +95,39 @@ genieRoutes.post('/genie/voice-bill', authMiddleware, async (req, res) => {
     }
 });
 
+genieRoutes.post('/genie/voice-learn', authMiddleware, async (req, res) => {
+    try {
+        const { mappings } = req.body;
+        if (!Array.isArray(mappings) || mappings.length === 0) {
+            return res.status(400).json({ message: 'Mappings array is required' });
+        }
+
+        const headers = { 'Content-Type': 'application/json' };
+        if (INTERNAL_API_SECRET) {
+            headers['X-Internal-Key'] = INTERNAL_API_SECRET;
+        }
+
+        const aiResponse = await fetch(`${AI_SERVICE_URL}/voice-learn`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+                userid: req.userid,
+                mappings,
+            }),
+        });
+
+        const data = await aiResponse.json();
+        if (!aiResponse.ok) {
+            return res.status(aiResponse.status).json({
+                message: data.detail || 'Voice learn error',
+            });
+        }
+
+        res.status(200).json(data);
+    } catch (error) {
+        console.error('Error saving voice mappings:', error);
+        res.status(502).json({ message: 'Genie AI service is unavailable' });
+    }
+});
+
 export default genieRoutes;
