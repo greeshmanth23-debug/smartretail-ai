@@ -1,19 +1,12 @@
 import JWT from 'jsonwebtoken';
 import dotenv from 'dotenv';
 import User from '../models/user.js';
+import { getTokenFromRequest } from './Authmiddleware.js';
 
 dotenv.config();
 
 const adminMiddleware = async (req, res, next) => {
-    const authHeader = req.headers.authorization;
-    if (!authHeader) {
-        return res.status(401).json({ message: 'Unauthorized' });
-    }
-
-    const token = authHeader.startsWith('Bearer ')
-        ? authHeader.slice(7).trim()
-        : authHeader.trim();
-
+    const token = getTokenFromRequest(req);
     if (!token) {
         return res.status(401).json({ message: 'Unauthorized' });
     }

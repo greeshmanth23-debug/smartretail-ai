@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import userModel from '../models/user.js';
 import dotenv from 'dotenv';
 import JWT from 'jsonwebtoken';
-import authMiddleware from '../middlewares/Authmiddleware.js';
+import authMiddleware, { getTokenFromRequest } from '../middlewares/Authmiddleware.js';
 import bcrypt from 'bcryptjs';
 
 dotenv.config();
@@ -12,6 +12,16 @@ const JWT_SECRET = process.env.JWT_SECRET;
 
 const userRoutes = express.Router();
 
+const getCookieOptions = () => {
+    const isProduction = process.env.NODE_ENV === 'production';
+    return {
+        httpOnly: true,
+        secure: isProduction,
+        sameSite: isProduction ? 'none' : 'lax',
+        maxAge: 60 * 60 * 1000,
+        path: '/',
+    };
+};
 
 userRoutes.post('/signup', async (req, res) => {
     const { username, shopname, mobilenumber = '', email, password } = req.body;
@@ -56,6 +66,8 @@ userRoutes.post('/login', async (req, res) => {
 
         const userRole = user.role || 'user';
         const token = JWT.sign({ userid: user.userid, role: userRole }, JWT_SECRET, { expiresIn: '1h' });
+        res.cookie('token', token, getCookieOptions());
+
         return res.status(200).json({
             message: 'success',
             name: user.username,
@@ -63,10 +75,45 @@ userRoutes.post('/login', async (req, res) => {
             shopname: user.shopname,
             userid: user.userid,
             role: userRole,
-            token: token,
         });
     } catch (error) {
         return res.status(500).json({ message: 'Internal server error', name: null, email: null, shopname: null });
+    }
+});
+
+userRoutes.post('/logout', (req, res) => {
+    const options = getCookieOptions();
+    res.clearCookie('token', {
+        httpOnly: options.httpOnly,
+        secure: options.secure,
+        sameSite: options.sameSite,
+        path: options.path,
+    });
+    return res.status(200).json({ message: 'Logged out' });
+});
+
+userRoutes.get('/me', async (req, res) => {
+    const token = getTokenFromRequest(req);
+    if (!token) {
+        return res.status(401).json({ message: 'Unauthorized' });
+    }
+
+    try {
+        const decodedToken = JWT.verify(token, JWT_SECRET);
+        const user = await userModel.findOne({ userid: decodedToken.userid }).select('-password');
+        if (!user) {
+            return res.status(401).json({ message: 'User no longer exists' });
+        }
+
+        return res.status(200).json({
+            userid: user.userid,
+            name: user.username,
+            email: user.email,
+            shopname: user.shopname,
+            role: user.role || 'user',
+        });
+    } catch (error) {
+        return res.status(401).json({ message: 'Invalid or expired token' });
     }
 });
 
@@ -92,6 +139,5 @@ userRoutes.put('/update', authMiddleware, async (req, res) => {
         res.status(500).json({ message: 'Internal server error', user: null });
     }
 });
-
 
 export default userRoutes;

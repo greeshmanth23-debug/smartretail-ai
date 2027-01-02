@@ -3,19 +3,17 @@ import api from '../utils/api';
 import userContext from '../context';
 
 const Admin = () => {
-    const { token, handleLogout } = useContext(userContext);
+    const { userid, handleLogout } = useContext(userContext);
     const [users, setUsers] = useState([]);
     const [searchQuery, setSearchQuery] = useState('');
     const [loading, setLoading] = useState(true);
     const [deletingId, setDeletingId] = useState(null);
 
     const fetchUsers = async () => {
-        if (!token) return;
+        if (!userid) return;
         try {
             setLoading(true);
-            const response = await api.get('/admin/users', {
-                headers: { authorization: `Bearer ${token}` },
-            });
+            const response = await api.get('/admin/users');
             setUsers(response.data || []);
         } catch (error) {
             if (error.response?.status === 401) {
@@ -31,7 +29,7 @@ const Admin = () => {
 
     useEffect(() => {
         fetchUsers();
-    }, [token]);
+    }, [userid]);
 
     const handleDeleteUser = async (user) => {
         const confirmed = window.confirm(
@@ -41,9 +39,7 @@ const Admin = () => {
 
         try {
             setDeletingId(user.userid);
-            await api.delete(`/admin/users/${user.userid}`, {
-                headers: { authorization: `Bearer ${token}` },
-            });
+            await api.delete(`/admin/users/${user.userid}`);
             setUsers((prev) => prev.filter((item) => item.userid !== user.userid));
             alert('User and all related data deleted successfully');
         } catch (error) {

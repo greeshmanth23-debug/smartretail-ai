@@ -3,7 +3,7 @@ import api from "../utils/api";
 import userContext from "../context";
 
 const Customers = () => {
-    const { userid, token, handleLogout } = useContext(userContext);
+    const { userid, handleLogout } = useContext(userContext);
     const [customername, setCustomername] = useState('');
     const [customerphone, setCustomerphone] = useState('');
 
@@ -13,11 +13,9 @@ const Customers = () => {
     const [endDate, setEndDate] = useState('');
 
     const getallcustomers = async () => {
-        if (!userid || !token) return;
+        if (!userid) return;
         try {
-            const response = await api.get(`/getallcustomers/${userid}`, {
-                headers: { authorization: `Bearer ${token}` },
-            });
+            const response = await api.get(`/getallcustomers/${userid}`);
             setCustomers(response.data);
         } catch (err) {
             if (err.response?.status === 401) handleLogout(true);
@@ -27,7 +25,7 @@ const Customers = () => {
 
     useEffect(() => {
         getallcustomers();
-    }, [userid, token]);
+    }, [userid]);
 
     const submit = async (e) => {
         e.preventDefault();
@@ -38,8 +36,6 @@ const Customers = () => {
                     customername: customername.trim(),
                     customerphone: customerphone.trim(),
                     userid,
-                }, {
-                    headers: { authorization: `Bearer ${token}` },
                 });
                 setCustomername('');
                 setCustomerphone('');
@@ -60,9 +56,7 @@ const Customers = () => {
 
     const deleteCustomerFromDb = async (customer) => {
         const id = customer.customerid || customer._id;
-        await api.delete(`/deletecustomer/${id}`, {
-            headers: { authorization: `Bearer ${token}` },
-        });
+        await api.delete(`/deletecustomer/${id}`);
         await getallcustomers();
     };
 

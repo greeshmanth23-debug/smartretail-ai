@@ -13,7 +13,7 @@ const CATEGORIES = [
 ];
 
 const Billing = () => {
-    const { userid, token, handleLogout } = useContext(userContext);
+    const { userid, handleLogout } = useContext(userContext);
     const cartStorageKey = userid ? `billing_cart_${userid}` : null;
     const customerStorageKey = userid ? `billing_customer_${userid}` : null;
 
@@ -21,14 +21,14 @@ const Billing = () => {
     const [customers, setCustomers] = useState([]);
     const [selectedcustomer, setSelectedCustomer] = useState(() => {
         if (!customerStorageKey) return "none";
-        return localStorage.getItem(customerStorageKey) || "none";
+        return sessionStorage.getItem(customerStorageKey) || "none";
     });
     const [searchQuery, setSearchQuery] = useState('');
     const [filterCategory, setFilterCategory] = useState('');
     const [cart, setCart] = useState(() => {
         if (!cartStorageKey) return [];
         try {
-            const saved = localStorage.getItem(cartStorageKey);
+            const saved = sessionStorage.getItem(cartStorageKey);
             const parsed = saved ? JSON.parse(saved) : [];
             return Array.isArray(parsed) ? parsed : [];
         } catch {
@@ -38,7 +38,7 @@ const Billing = () => {
     const [total, setTotal] = useState(() => {
         if (!cartStorageKey) return 0;
         try {
-            const saved = localStorage.getItem(cartStorageKey);
+            const saved = sessionStorage.getItem(cartStorageKey);
             const parsed = saved ? JSON.parse(saved) : [];
             if (!Array.isArray(parsed)) return 0;
             return parsed.reduce(
@@ -63,11 +63,9 @@ const Billing = () => {
     const silenceTimerRef = useRef(null);
 
     const getallproducts = async () => {
-        if (!userid || !token) return;
+        if (!userid) return;
         try {
-            const response = await api.get(`/getallproducts/${userid}`, {
-                headers: { authorization: `Bearer ${token}` },
-            });
+            const response = await api.get(`/getallproducts/${userid}`);
             setProducts(response.data);
         } catch (err) {
             if (err.response?.status === 401) handleLogout(true);
@@ -75,11 +73,9 @@ const Billing = () => {
         }
     };
     const getallcustomers = async () => {
-        if (!userid || !token) return;
+        if (!userid) return;
         try {
-            const response = await api.get(`/getallcustomers/${userid}`, {
-                headers: { authorization: `Bearer ${token}` },
-            });
+            const response = await api.get(`/getallcustomers/${userid}`);
             setCustomers(response.data);
             console.log(customers);
         } catch (err) {
@@ -123,16 +119,12 @@ const Billing = () => {
                 alert("Cart is empty");
                 return false;
             }
-            await api.post(`/generatebill/${userid}`, { cart: billCart, total: billTotal, customerid: customerId }, {
-                headers: { authorization: `Bearer ${token}` },
-            });
+            await api.post(`/generatebill/${userid}`, { cart: billCart, total: billTotal, customerid: customerId });
 
             if (transcriptsToLearn.length === 1 && billCart.length === 1) {
-                api.post(
-                    '/genie/voice-learn',
-                    { mappings: [{ phrase: transcriptsToLearn[0], productid: billCart[0].productid }] },
-                    { headers: { authorization: `Bearer ${token}` } }
-                ).catch((learnErr) => console.error('Voice auto-learn skipped:', learnErr));
+                api.post('/genie/voice-learn', {
+                    mappings: [{ phrase: transcriptsToLearn[0], productid: billCart[0].productid }],
+                }).catch((learnErr) => console.error('Voice auto-learn skipped:', learnErr));
             }
 
             alert(isAutoVoice ? "Bill completed automatically via voice!" : "bill generated successfully");
@@ -157,11 +149,9 @@ const Billing = () => {
         await submitBill(cart, total, selectedcustomer, voiceTranscripts, false);
     };
     const getbillno = async () => {
-        if (!userid || !token) return;
+        if (!userid) return;
         try {
-            const response = await api.get(`/getbillno/${userid}`, {
-                headers: { authorization: `Bearer ${token}` },
-            });
+            const response = await api.get(`/getbillno/${userid}`);
             setBillno(response.data.billno);
         } catch (err) {
             if (err.response?.status === 401) handleLogout(true);
@@ -174,17 +164,17 @@ const Billing = () => {
         getallproducts();
         getallcustomers();
         getbillno();
-    }, [userid, token]);
+    }, [userid]);
 
     useEffect(() => {
         if (cartStorageKey) {
-            localStorage.setItem(cartStorageKey, JSON.stringify(cart));
+            sessionStorage.setItem(cartStorageKey, JSON.stringify(cart));
         }
     }, [cart, cartStorageKey]);
 
     useEffect(() => {
         if (customerStorageKey) {
-            localStorage.setItem(customerStorageKey, selectedcustomer);
+            sessionStorage.setItem(customerStorageKey, selectedcustomer);
         }
     }, [selectedcustomer, customerStorageKey]);
 
@@ -290,11 +280,9 @@ const Billing = () => {
         if (!product) return;
 
         try {
-            await api.post(
-                '/genie/voice-learn',
-                { mappings: [{ phrase, productid: product.productid }] },
-                { headers: { authorization: `Bearer ${token}` } }
-            );
+            await api.post('/genie/voice-learn', {
+                mappings: [{ phrase, productid: product.productid }],
+            });
             addtocart(product);
             setUnmatchedPhrases((prev) => prev.filter((item) => item !== phrase));
             setVoiceStatus(`Learned "${phrase}" → "${product.productname}" for your shop and added 1 unit to bill.`);
@@ -323,14 +311,10 @@ const Billing = () => {
                 reader.readAsDataURL(audioBlob);
             });
 
-            const response = await api.post(
-                '/genie/voice-bill',
-                {
-                    audio_base64: base64Audio,
-                    mime_type: audioBlob.type || 'audio/webm',
-                },
-                { headers: { authorization: `Bearer ${token}` } }
-            );
+            const response = await api.post('/genie/voice-bill', {
+                audio_base64: base64Audio,
+                mime_type: audioBlob.type || 'audio/webm',
+            });
             console.log('Voice bill response:', response.data);
             await applyVoiceBillResult(response.data);
         } catch (err) {

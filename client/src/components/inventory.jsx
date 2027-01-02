@@ -13,7 +13,7 @@ const CATEGORIES = [
 ];
 
 const Inventory = () => {
-    const { userid, token, handleLogout } = useContext(userContext);
+    const { userid, handleLogout } = useContext(userContext);
     const [productname, setProductname] = useState('');
     const [productprice, setProductprice] = useState(0);
     const [productquantity, setProductquantity] = useState(0);
@@ -29,11 +29,9 @@ const Inventory = () => {
     const [endDate, setEndDate] = useState('');
 
     const getallproducts = async () => {
-        if (!userid || !token) return;
+        if (!userid) return;
         try {
-            const response = await api.get(`/getallproducts/${userid}`, {
-                headers: { authorization: `Bearer ${token}` },
-            });
+            const response = await api.get(`/getallproducts/${userid}`);
             setProducts(response.data);
         } catch (err) {
             if (err.response?.status === 401) handleLogout(true);
@@ -43,7 +41,7 @@ const Inventory = () => {
 
     useEffect(() => {
         getallproducts();
-    }, [userid, token]);
+    }, [userid]);
     const submit = async (e) => {
         e.preventDefault();
         const today = new Date().toLocaleString('sv-SE');
@@ -68,8 +66,6 @@ const Inventory = () => {
                     expirydate,
                     category,
                     userid,
-                }, {
-                    headers: { authorization: `Bearer ${token}` },
                 });
                 setProductname('');
                 setProductprice(0);
@@ -95,9 +91,7 @@ const Inventory = () => {
 
     const deleteProductFromDb = async (product) => {
         const id = product.productid || product._id;
-        await api.delete(`/deleteproduct/${id}`, {
-            headers: { authorization: `Bearer ${token}` },
-        });
+        await api.delete(`/deleteproduct/${id}`);
         await getallproducts();
     };
 

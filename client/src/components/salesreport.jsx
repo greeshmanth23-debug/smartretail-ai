@@ -5,7 +5,7 @@ import userContext from '../context';
 import { downloadReportPdf, formatDateFilterSubtitle } from '../utils/downloadPdf';
 
 const Salesreport = () => {
-    const { userid, token, handleLogout } = useContext(userContext);
+    const { userid, handleLogout } = useContext(userContext);
     const navigate = useNavigate();
     const [bills, setBills] = useState([]);
     const [customers, setCustomers] = useState([]);
@@ -13,11 +13,9 @@ const Salesreport = () => {
     const [endDate, setEndDate] = useState('');
 
     const getallbills = async () => {
-        if (!userid || !token) return;
+        if (!userid) return;
         try {
-            const response = await api.get(`/getallbills/${userid}`, {
-                headers: { authorization: `Bearer ${token}` },
-            });
+            const response = await api.get(`/getallbills/${userid}`);
             if (response.data) {
                 setBills(response.data);
             }
@@ -28,11 +26,9 @@ const Salesreport = () => {
     };
 
     const getallcustomers = async () => {
-        if (!userid || !token) return;
+        if (!userid) return;
         try {
-            const response = await api.get(`/getallcustomers/${userid}`, {
-                headers: { authorization: `Bearer ${token}` },
-            });
+            const response = await api.get(`/getallcustomers/${userid}`);
             if (response.data) {
                 setCustomers(response.data);
             }
@@ -45,7 +41,7 @@ const Salesreport = () => {
     useEffect(() => {
         getallbills();
         getallcustomers();
-    }, [userid, token]);
+    }, [userid]);
 
     const getCustomerName = (customerid) => {
         if (!customerid || customerid === 'none') return 'Walk in';

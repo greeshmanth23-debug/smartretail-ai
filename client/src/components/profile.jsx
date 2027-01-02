@@ -3,7 +3,7 @@ import userContext from '../context';
 import api from '../utils/api';
 
 const Profile = () => {
-    const { name, setName, userid, shopname, setShopname, emailid, setEmailid, token, handleLogout } = useContext(userContext);
+    const { name, setName, userid, shopname, setShopname, emailid, setEmailid, handleLogout } = useContext(userContext);
     const [newPassword, setNewPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
 
@@ -44,16 +44,11 @@ const Profile = () => {
                 if (passwordValue.length > 0) {
                     payload.pass = passwordValue;
                 }
-                await api.put('/update', payload, {
-                    headers: { authorization: `Bearer ${token}` },
-                });
+                await api.put('/update', payload);
                 setName(trimmedName);
                 setShopname(trimmedShopname);
                 setEmailid(trimmedEmail);
                 setNewPassword('');
-                localStorage.setItem('name', trimmedName);
-                localStorage.setItem('shopname', trimmedShopname);
-                localStorage.setItem('emailid', trimmedEmail);
                 alert('Profile updated successfully');
             } catch (err) {
                 if (err.response?.status === 401) {

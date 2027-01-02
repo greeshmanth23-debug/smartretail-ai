@@ -4,16 +4,32 @@ import User from '../models/user.js';
 
 dotenv.config();
 
-const authMiddleware = async (req, res, next) => {
-    const authHeader = req.headers.authorization;
-    if (!authHeader) {
-        return res.status(401).json({ message: 'Unauthorized' });
+export const getTokenFromRequest = (req) => {
+    const cookieHeader = req.headers.cookie;
+    if (cookieHeader) {
+        const cookies = cookieHeader.split(';');
+        for (const pair of cookies) {
+            const idx = pair.indexOf('=');
+            if (idx === -1) continue;
+            const key = pair.slice(0, idx).trim();
+            if (key === 'token') {
+                return decodeURIComponent(pair.slice(idx + 1).trim());
+            }
+        }
     }
 
-    const token = authHeader.startsWith('Bearer ')
-        ? authHeader.slice(7).trim()
-        : authHeader.trim();
+    const authHeader = req.headers.authorization;
+    if (authHeader) {
+        return authHeader.startsWith('Bearer ')
+            ? authHeader.slice(7).trim()
+            : authHeader.trim();
+    }
 
+    return '';
+};
+
+const authMiddleware = async (req, res, next) => {
+    const token = getTokenFromRequest(req);
     if (!token) {
         return res.status(401).json({ message: 'Unauthorized' });
     }

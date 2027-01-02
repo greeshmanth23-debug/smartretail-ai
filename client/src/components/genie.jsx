@@ -64,13 +64,13 @@ const renderFormattedText = (text) => {
 };
 
 const Genie = () => {
-    const { userid, name, shopname, token, handleLogout } = useContext(userContext);
+    const { userid, name, shopname, handleLogout } = useContext(userContext);
     const chatStorageKey = userid ? `genie_chat_${userid}` : null;
 
     const [messages, setMessages] = useState(() => {
         if (chatStorageKey) {
             try {
-                const saved = localStorage.getItem(chatStorageKey);
+                const saved = sessionStorage.getItem(chatStorageKey);
                 if (saved) {
                     const parsed = JSON.parse(saved);
                     if (Array.isArray(parsed) && parsed.length > 0) {
@@ -91,14 +91,10 @@ const Genie = () => {
     const messagesEndRef = useRef(null);
 
     const fetchSuggestions = async (forceRefresh = false) => {
-        if (!token) return;
+        if (!userid) return;
         try {
             setSuggestionsLoading(true);
-            const response = await api.post(
-                '/genie/insights',
-                { force_refresh: forceRefresh },
-                { headers: { authorization: `Bearer ${token}` } }
-            );
+            const response = await api.post('/genie/insights', { force_refresh: forceRefresh });
             if (response.data) {
                 setSuggestions(response.data.sales_suggestions || []);
                 setSuggestionsUpdatedAt(response.data.generated_at || '');
@@ -120,11 +116,11 @@ const Genie = () => {
             fetchSuggestions(false);
         }, 60000);
         return () => clearInterval(interval);
-    }, [userid, token]);
+    }, [userid]);
 
     useEffect(() => {
         if (chatStorageKey) {
-            localStorage.setItem(chatStorageKey, JSON.stringify(messages.slice(-40)));
+            sessionStorage.setItem(chatStorageKey, JSON.stringify(messages.slice(-40)));
         }
     }, [messages, chatStorageKey]);
 
@@ -134,7 +130,7 @@ const Genie = () => {
 
     const sendMessage = async (textToSend) => {
         const trimmed = (textToSend ?? input).trim();
-        if (!trimmed || loading || !token) return;
+        if (!trimmed || loading || !userid) return;
 
         const history = messages
             .filter((msg) => !msg.isWelcome && !msg.isError && msg.text.trim() !== '')
@@ -151,11 +147,7 @@ const Genie = () => {
         setLoading(true);
 
         try {
-            const response = await api.post(
-                '/genie/chat',
-                { message: trimmed, history },
-                { headers: { authorization: `Bearer ${token}` } }
-            );
+            const response = await api.post('/genie/chat', { message: trimmed, history });
             setMessages((prev) => [
                 ...prev,
                 {

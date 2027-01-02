@@ -8,15 +8,13 @@ const Inventoryreport = () => {
     const [inventory, setInventory] = useState([]);
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
-    const { userid, token, handleLogout } = useContext(userContext);
+    const { userid, handleLogout } = useContext(userContext);
     const navigate = useNavigate();
 
     const getinventory = async () => {
-        if (!userid || !token) return;
+        if (!userid) return;
         try {
-            const response = await api.get(`/getallproducts/${userid}`, {
-                headers: { authorization: `Bearer ${token}` },
-            });
+            const response = await api.get(`/getallproducts/${userid}`);
             if (response.data) {
                 setInventory(response.data);
             }
@@ -28,7 +26,7 @@ const Inventoryreport = () => {
 
     useEffect(() => {
         getinventory();
-    }, [userid, token]);
+    }, [userid]);
 
     const getItemTime = (item) => {
         if (item.createdAt) return new Date(item.createdAt).getTime();

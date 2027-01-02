@@ -9,17 +9,14 @@ const Customersreport = () => {
     const [customers, setCustomers] = useState([]);
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
-    const { userid, token, handleLogout } = useContext(userContext);
+    const { userid, handleLogout } = useContext(userContext);
     const navigate = useNavigate();
 
     const getcustomers = async () => {
-        if (!userid || !token) return;
+        if (!userid) return;
 
         try {
-            const response = await api.get(
-                `/getallcustomers/${userid}`,
-                { headers: { authorization: `Bearer ${token}` } }
-            );
+            const response = await api.get(`/getallcustomers/${userid}`);
 
             const updatedCustomers = await Promise.all(
                 response.data.map(async (element) => {
@@ -46,10 +43,7 @@ const Customersreport = () => {
 
     const getnoofbills = async (customerid) => {
         try {
-            const response = await api.get(
-                `/getnoofbills/${customerid}`,
-                { headers: { authorization: `Bearer ${token}` } }
-            );
+            const response = await api.get(`/getnoofbills/${customerid}`);
 
             return response.data.bills;
 
@@ -62,7 +56,7 @@ const Customersreport = () => {
 
     useEffect(() => {
         getcustomers();
-    }, [userid, token]);
+    }, [userid]);
 
     const getCustomerTime = (item) => {
         if (item.createdAt) return new Date(item.createdAt).getTime();

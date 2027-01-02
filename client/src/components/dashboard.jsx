@@ -76,7 +76,7 @@ const formatCurrency = (val) => `₹ ${Number(val || 0).toFixed(2)}`;
 
 
 const Dashboard = () => {
-  const { name, shopname, userid, token, handleLogout } = useContext(userContext);
+  const { name, shopname, userid, handleLogout } = useContext(userContext);
   const navigate = useNavigate();
   const [salesData, setSalesData] = useState([]);
   const [productSalesData, setProductSalesData] = useState([]);
@@ -113,7 +113,7 @@ const Dashboard = () => {
     return weekdays;
   }
   const getweeklysales = async () => {
-    if (!userid || !token) return;
+    if (!userid) return;
     try {
       const weekdays = getweekdays();
       const weeklysales = [];
@@ -133,9 +133,7 @@ const Dashboard = () => {
   }
   const getSalesondate = async (date) => {
     try {
-      const response = await api.get(`/sales/${userid}/${date}`, {
-        headers: { authorization: `Bearer ${token}` },
-      });
+      const response = await api.get(`/sales/${userid}/${date}`);
       return response.data;
     } catch (err) {
       if (err.response?.status === 401) handleLogout(true);
@@ -144,12 +142,10 @@ const Dashboard = () => {
     }
   };
   const getallproductsales = async () => {
-    if (!userid || !token) return;
+    if (!userid) return;
     try {
       const allproductsales = [];
-      const products = await api.get(`/getproducts/${userid}`, {
-        headers: { authorization: `Bearer ${token}` },
-      });
+      const products = await api.get(`/getproducts/${userid}`);
       for (const product of products.data) {
         const productsales = await getproductsales(product.id);
         let totalsold = 0;
@@ -167,9 +163,7 @@ const Dashboard = () => {
 
   const getproductsales = async (productid) => {
     try {
-      const response = await api.get(`/productsales/${userid}/${productid}`, {
-        headers: { authorization: `Bearer ${token}` },
-      });
+      const response = await api.get(`/productsales/${userid}/${productid}`);
       return response.data;
     } catch (err) {
       if (err.response?.status === 401) handleLogout(true);
@@ -179,12 +173,10 @@ const Dashboard = () => {
   }
 
   const getproductwiseprofit = async () => {
-    if (!userid || !token) return;
+    if (!userid) return;
     try {
       const list = [];
-      const response = await api.get(`/getproductsales/${userid}`, {
-        headers: { authorization: `Bearer ${token}` },
-      });
+      const response = await api.get(`/getproductsales/${userid}`);
       for (const point of response.data) {
         list.push({ name: point.productname, profit: point.revenue - point.purchasecost });
       }
@@ -196,11 +188,9 @@ const Dashboard = () => {
     }
   }
   const getinventoryvalue = async () => {
-    if (!userid || !token) return;
+    if (!userid) return;
     try {
-      const response = await api.get(`/productanalytics/${userid}`, {
-        headers: { authorization: `Bearer ${token}` },
-      });
+      const response = await api.get(`/productanalytics/${userid}`);
       setInventoryValue(response.data?.data || []);
     } catch (err) {
       if (err.response?.status === 401) handleLogout(true);
@@ -208,11 +198,9 @@ const Dashboard = () => {
     }
   }
   const getdashboardsummary = async () => {
-    if (!userid || !token) return;
+    if (!userid) return;
     try {
-      const response = await api.get(`/dashboard-summary/${userid}`, {
-        headers: { authorization: `Bearer ${token}` },
-      });
+      const response = await api.get(`/dashboard-summary/${userid}`);
       if (response.data) {
         setSummary(response.data);
       }
@@ -222,14 +210,10 @@ const Dashboard = () => {
     }
   };
   const getrealtimeinsights = async (forceRefresh = false) => {
-    if (!userid || !token) return;
+    if (!userid) return;
     try {
       setInsightsLoading(true);
-      const response = await api.post(
-        '/genie/insights',
-        { force_refresh: forceRefresh },
-        { headers: { authorization: `Bearer ${token}` } }
-      );
+      const response = await api.post('/genie/insights', { force_refresh: forceRefresh });
       if (response.data) {
         setInsights({
           generated_at: response.data.generated_at || '',
@@ -258,7 +242,7 @@ const Dashboard = () => {
     }, 60000);
 
     return () => clearInterval(interval);
-  }, [userid, token]);
+  }, [userid]);
 
   const totalWeeklySales = salesData.reduce((acc, item) => acc + (Number(item.sum) || 0), 0);
   const totalUnitsSold = productSalesData.reduce((acc, item) => acc + (Number(item.totalsold) || 0), 0);
