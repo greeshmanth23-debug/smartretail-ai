@@ -22,6 +22,7 @@ const Sidebar = () => {
 
   let pageTitle = 'SmartRetail AI';
   if (location.pathname === '/dashboard') pageTitle = 'Dashboard';
+  if (location.pathname === '/genie') pageTitle = 'Genie AI';
   if (location.pathname === '/billing') pageTitle = 'Billing';
   if (location.pathname === '/inventory') pageTitle = 'Inventory';
   if (location.pathname === '/customers') pageTitle = 'Customers';
@@ -62,6 +63,13 @@ const Sidebar = () => {
                 onClick={() => goTo('/dashboard')}
               >
                 Dashboard
+              </button>
+              <button
+                type="button"
+                className={location.pathname === '/genie' ? 'sidebar-link active' : 'sidebar-link'}
+                onClick={() => goTo('/genie')}
+              >
+                Genie AI
               </button>
               <button
                 type="button"

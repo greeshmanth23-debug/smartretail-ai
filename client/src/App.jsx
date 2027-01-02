@@ -15,6 +15,7 @@ import Sidebar from './components/sidebar';
 import userContext from './context';
 import Profile from './components/profile';
 import Admin from './components/admin';
+import Genie from './components/genie';
 
 const App = () => {
   const [name, setName] = useState(() => localStorage.getItem('name'));
@@ -59,6 +60,7 @@ const App = () => {
               <Route path="/" element={isAuthenticated ? <Navigate to={defaultRoute} replace /> : <Login />} />
               <Route path="/signup" element={isAuthenticated ? <Navigate to={defaultRoute} replace /> : <Signup />} />
               <Route path="/dashboard" element={isUser ? <Dashboard /> : <Navigate to={isAdmin ? '/admin' : '/'} replace />} />
+              <Route path="/genie" element={isUser ? <Genie /> : <Navigate to={isAdmin ? '/admin' : '/'} replace />} />
               <Route path="/inventory" element={isUser ? <Inventory /> : <Navigate to={isAdmin ? '/admin' : '/'} replace />} />
               <Route path="/customers" element={isUser ? <Customers /> : <Navigate to={isAdmin ? '/admin' : '/'} replace />} />
               <Route path="/billing" element={isUser ? <Billing /> : <Navigate to={isAdmin ? '/admin' : '/'} replace />} />
