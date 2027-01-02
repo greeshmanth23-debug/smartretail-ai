@@ -1,0 +1,48 @@
+import express from 'express';
+import dotenv from 'dotenv';
+import authMiddleware from '../middlewares/Authmiddleware.js';
+
+dotenv.config();
+
+const genieRoutes = express.Router();
+
+const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://127.0.0.1:8000';
+const INTERNAL_API_SECRET = process.env.INTERNAL_API_SECRET || '';
+
+genieRoutes.post('/genie/chat', authMiddleware, async (req, res) => {
+    try {
+        const { message } = req.body;
+        if (typeof message !== 'string' || message.trim() === '') {
+            return res.status(400).json({ message: 'Message is required' });
+        }
+
+        const headers = { 'Content-Type': 'application/json' };
+        if (INTERNAL_API_SECRET) {
+            headers['X-Internal-Key'] = INTERNAL_API_SECRET;
+        }
+
+        const aiResponse = await fetch(`${AI_SERVICE_URL}/chat`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+                userid: req.userid,
+                message: message.trim(),
+            }),
+        });
+
+        const data = await aiResponse.json();
+
+        if (!aiResponse.ok) {
+            return res.status(aiResponse.status).json({
+                message: data.detail || 'Genie AI error',
+            });
+        }
+
+        res.status(200).json({ reply: data.reply });
+    } catch (error) {
+        console.error('Error connecting to Genie AI service:', error);
+        res.status(502).json({ message: 'Genie AI service is unavailable' });
+    }
+});
+
+export default genieRoutes;

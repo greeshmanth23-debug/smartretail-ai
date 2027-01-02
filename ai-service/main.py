@@ -1,5 +1,5 @@
 import os
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel
 from dotenv import load_dotenv
 from google import genai
@@ -14,6 +14,7 @@ if not GEMINI_API_KEY:
     raise RuntimeError("GEMINI_API_KEY is not set in ai-service/.env")
 
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+INTERNAL_API_SECRET = os.getenv("INTERNAL_API_SECRET", "")
 
 client = genai.Client(api_key=GEMINI_API_KEY)
 app = FastAPI(title="SmartRetail AI - Genie Service")
@@ -45,7 +46,13 @@ def health_check():
 
 
 @app.post("/chat", response_model=ChatResponse)
-def chat_with_genie(req: ChatRequest):
+def chat_with_genie(
+    req: ChatRequest,
+    x_internal_key: str | None = Header(default=None),
+):
+    if INTERNAL_API_SECRET and x_internal_key != INTERNAL_API_SECRET:
+        raise HTTPException(status_code=403, detail="Forbidden: invalid internal key")
+
     if not req.userid.strip():
         raise HTTPException(status_code=400, detail="userid is required")
     if not req.message.strip():
