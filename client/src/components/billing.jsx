@@ -31,8 +31,8 @@ const Billing = () => {
     const mediaRecorderRef = useRef(null);
     const audioChunksRef = useRef([]);
     const mediaStreamRef = useRef(null);
-    const speechRecRef = useRef(null);
-    const voiceAutoFinalizeRef = useRef(false);
+    const audioCtxRef = useRef(null);
+    const silenceTimerRef = useRef(null);
 
     const getallproducts = async () => {
         if (!userid || !token) return;
@@ -150,12 +150,11 @@ const Billing = () => {
 
     useEffect(() => {
         return () => {
-            if (speechRecRef.current) {
-                try {
-                    speechRecRef.current.stop();
-                } catch {
-                    // ignore already stopped
-                }
+            if (silenceTimerRef.current) {
+                clearInterval(silenceTimerRef.current);
+            }
+            if (audioCtxRef.current) {
+                audioCtxRef.current.close().catch(() => {});
             }
             if (mediaStreamRef.current) {
                 mediaStreamRef.current.getTracks().forEach((track) => track.stop());
@@ -163,7 +162,7 @@ const Billing = () => {
         };
     }, []);
 
-    const applyVoiceBillResult = async (data, autoTriggeredBySpeech = false) => {
+    const applyVoiceBillResult = async (data) => {
         const effectiveCustomer =
             selectedcustomer && selectedcustomer !== 'none'
                 ? selectedcustomer
@@ -234,7 +233,7 @@ const Billing = () => {
         const summaryText = `Added ${addedCount} item(s) to bill.`;
         const warningText = warnings.length > 0 ? ` (${warnings.join('; ')})` : '';
 
-        const shouldFinalize = Boolean(autoTriggeredBySpeech || data.should_finalize);
+        const shouldFinalize = Boolean(data.should_finalize);
         if (shouldFinalize && nextCart.length > 0 && unmatched.length === 0) {
             setVoiceStatus(`${heardText}${summaryText} Completing bill...`);
             await submitBill(nextCart, nextTotal, effectiveCustomer, nextTranscripts, true);
@@ -269,7 +268,7 @@ const Billing = () => {
         }
     };
 
-    const sendVoiceAudio = async (audioBlob, autoTriggeredBySpeech = false) => {
+    const sendVoiceAudio = async (audioBlob) => {
         setVoiceLoading(true);
         setVoiceStatus('Understanding your voice order...');
         try {
@@ -293,7 +292,7 @@ const Billing = () => {
                 { headers: { authorization: `Bearer ${token}` } }
             );
             console.log('Voice bill response:', response.data);
-            await applyVoiceBillResult(response.data, autoTriggeredBySpeech);
+            await applyVoiceBillResult(response.data);
         } catch (err) {
             if (err.response?.status === 401) {
                 handleLogout(true);
@@ -306,52 +305,63 @@ const Billing = () => {
         }
     };
 
-    const stopLiveTriggerListener = () => {
-        if (speechRecRef.current) {
-            try {
-                speechRecRef.current.onresult = null;
-                speechRecRef.current.onerror = null;
-                speechRecRef.current.stop();
-            } catch {
-                // ignore
-            }
-            speechRecRef.current = null;
+    const stopSilenceWatcher = () => {
+        if (silenceTimerRef.current) {
+            clearInterval(silenceTimerRef.current);
+            silenceTimerRef.current = null;
+        }
+        if (audioCtxRef.current) {
+            audioCtxRef.current.close().catch(() => {});
+            audioCtxRef.current = null;
         }
     };
 
-    const startLiveTriggerListener = (recorder) => {
-        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SpeechRecognition) return;
+    const startSilenceWatcher = (stream, recorder) => {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
 
         try {
-            const recognition = new SpeechRecognition();
-            recognition.continuous = true;
-            recognition.interimResults = true;
-            recognition.lang = 'en-IN';
+            const audioCtx = new AudioCtx();
+            audioCtxRef.current = audioCtx;
+            const source = audioCtx.createMediaStreamSource(stream);
+            const analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 1024;
+            source.connect(analyser);
 
-            recognition.onresult = (event) => {
-                let latestText = '';
-                for (let i = event.resultIndex; i < event.results.length; i++) {
-                    latestText += ' ' + event.results[i][0].transcript;
+            const dataArray = new Uint8Array(analyser.fftSize);
+            let hasSpoken = false;
+            let lastSoundAt = Date.now();
+            const startedAt = Date.now();
+
+            silenceTimerRef.current = setInterval(() => {
+                if (recorder.state !== 'recording') {
+                    stopSilenceWatcher();
+                    return;
                 }
-                if (/\b(chalu|chaalu|done|bill)\b/i.test(latestText) || latestText.includes('చాలు')) {
-                    voiceAutoFinalizeRef.current = true;
-                    stopLiveTriggerListener();
-                    if (recorder.state === 'recording') {
-                        setRecording(false);
-                        recorder.stop();
-                    }
+                analyser.getByteTimeDomainData(dataArray);
+                let sumSq = 0;
+                for (let i = 0; i < dataArray.length; i++) {
+                    const v = (dataArray[i] - 128) / 128;
+                    sumSq += v * v;
                 }
-            };
+                const rms = Math.sqrt(sumSq / dataArray.length);
+                const now = Date.now();
 
-            recognition.onerror = () => {
-                // Fallback safely: user can still click Stop manually
-            };
-
-            recognition.start();
-            speechRecRef.current = recognition;
+                if (rms > 0.025) {
+                    hasSpoken = true;
+                    lastSoundAt = now;
+                } else if (hasSpoken && now - lastSoundAt >= 1800) {
+                    stopSilenceWatcher();
+                    setRecording(false);
+                    recorder.stop();
+                } else if (!hasSpoken && now - startedAt >= 10000) {
+                    stopSilenceWatcher();
+                    setRecording(false);
+                    recorder.stop();
+                }
+            }, 120);
         } catch {
-            // Browser speech recognition unavailable
+            // Fallback: user can still click Stop manually
         }
     };
 
@@ -359,7 +369,7 @@ const Billing = () => {
         if (voiceLoading) return;
 
         if (recording) {
-            stopLiveTriggerListener();
+            stopSilenceWatcher();
             mediaRecorderRef.current?.stop();
             setRecording(false);
             return;
@@ -381,7 +391,6 @@ const Billing = () => {
             });
             mediaStreamRef.current = stream;
             audioChunksRef.current = [];
-            voiceAutoFinalizeRef.current = false;
 
             const recorder = new MediaRecorder(stream);
             mediaRecorderRef.current = recorder;
@@ -393,25 +402,23 @@ const Billing = () => {
             };
 
             recorder.onstop = () => {
-                stopLiveTriggerListener();
+                stopSilenceWatcher();
                 stream.getTracks().forEach((track) => track.stop());
                 mediaStreamRef.current = null;
-                const autoTriggered = voiceAutoFinalizeRef.current;
-                voiceAutoFinalizeRef.current = false;
                 const audioBlob = new Blob(audioChunksRef.current, {
                     type: recorder.mimeType || 'audio/webm',
                 });
                 if (audioBlob.size > 0) {
-                    sendVoiceAudio(audioBlob, autoTriggered);
+                    sendVoiceAudio(audioBlob);
                 } else {
                     setVoiceStatus('No audio captured. Please try again.');
                 }
             };
 
             recorder.start(250);
-            startLiveTriggerListener(recorder);
+            startSilenceWatcher(stream, recorder);
             setRecording(true);
-            setVoiceStatus('Listening... Say items (e.g. "2 apples") and say "chalu", "done", or "bill" to finish!');
+            setVoiceStatus('Listening... Say items (e.g. "2 apples done") and pause to auto-stop!');
         } catch (err) {
             console.error(err);
             setVoiceStatus('Microphone permission denied or unavailable.');

@@ -294,7 +294,7 @@ def parse_voice_bill(
         "Registered Customers:\n"
         f"{customer_lines}\n\n"
         "Instructions:\n"
-        "1. Write exact words heard from the primary speaker in `transcript`.\n"
+        "1. Write the COMPLETE verbatim words heard in `transcript`, INCLUDING trailing finish words like 'done', 'chalu', 'chaalu', 'bill', or 'చాలు' — never drop them from `transcript`.\n"
         "2. For each requested item matching a learned alias or catalog product, output its exact `productid`, "
         "exact `productname` from the catalog, and integer `quantity` (use 1 only if no number was spoken).\n"
         "3. Put `customer_id` ONLY if a registered customer name was clearly spoken, otherwise null.\n"
