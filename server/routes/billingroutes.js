@@ -14,6 +14,25 @@ billingRoutes.post('/generatebill/:userid', authMiddleware, async (req, res) => 
         const cart = req.body.cart;
         const total = req.body.total;
         const customerid = req.body.customerid;
+
+        if (!Array.isArray(cart) || cart.length === 0) {
+            return res.status(400).json({ message: 'Cart cannot be empty' });
+        }
+
+        for (const item of cart) {
+            const count = Number(item.count);
+            if (!item.productid || !Number.isFinite(count) || count <= 0) {
+                return res.status(400).json({ message: 'Invalid cart item quantity' });
+            }
+            const product = await Product.findOne({ productid: item.productid, userid: userid });
+            if (!product) {
+                return res.status(404).json({ message: 'Product not found in your inventory' });
+            }
+            if ((Number(product.quantity) || 0) < count) {
+                return res.status(400).json({ message: `Insufficient stock for ${product.productname}` });
+            }
+        }
+
         const billno = await Bill.countDocuments({ userid: userid }) + 1;
         const bill = new Bill({
             userid,
@@ -23,9 +42,11 @@ billingRoutes.post('/generatebill/:userid', authMiddleware, async (req, res) => 
             billno
         });
 
-
         for (const item of cart) {
-            await Product.updateOne({ productid: item.productid, userid: userid }, { $inc: { quantity: -item.count } });
+            await Product.updateOne(
+                { productid: item.productid, userid: userid },
+                { $inc: { quantity: -Number(item.count) } }
+            );
         }
 
         await bill.save();
@@ -33,6 +54,7 @@ billingRoutes.post('/generatebill/:userid', authMiddleware, async (req, res) => 
 
     } catch (err) {
         console.error(err);
+        res.status(500).json({ message: 'Internal server error' });
     }
 });
 billingRoutes.get('/getbillno/:userid', authMiddleware, async (req, res) => {
@@ -45,6 +67,7 @@ billingRoutes.get('/getbillno/:userid', authMiddleware, async (req, res) => {
         res.status(200).json({ billno: billno });
     } catch (err) {
         console.error(err);
+        res.status(500).json({ message: 'Internal server error' });
     }
 });
 billingRoutes.get('/getnoofbills/:customerid', authMiddleware, async (req, res) => {
