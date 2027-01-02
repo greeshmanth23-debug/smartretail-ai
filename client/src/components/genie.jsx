@@ -11,8 +11,57 @@ const QUICK_PROMPTS = [
 
 const getWelcomeMessage = (name, shopname) => ({
     sender: 'genie',
+    isWelcome: true,
     text: `Hi ${name || 'there'}! I'm Genie, your AI assistant for ${shopname || 'your shop'}.\n\nAsk me anything about your inventory, low stock, expiring items, bills, revenue, profit, or customers — I'll check your live shop data before answering.`,
 });
+
+const renderInlineBold = (text) => {
+    const parts = text.split(/(\*\*[^*]+\*\*)/g);
+    return parts.map((part, idx) => {
+        if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+            return <strong key={idx}>{part.slice(2, -2)}</strong>;
+        }
+        return <React.Fragment key={idx}>{part}</React.Fragment>;
+    });
+};
+
+const renderFormattedText = (text) => {
+    const lines = String(text || '').split('\n');
+    const blocks = [];
+    let currentList = [];
+
+    const flushList = (keyPrefix) => {
+        if (currentList.length > 0) {
+            blocks.push(
+                <ul key={`${keyPrefix}-ul`} className="genie-list">
+                    {currentList.map((item, idx) => (
+                        <li key={idx}>{renderInlineBold(item)}</li>
+                    ))}
+                </ul>
+            );
+            currentList = [];
+        }
+    };
+
+    lines.forEach((rawLine, idx) => {
+        const trimmed = rawLine.trim();
+        if (trimmed.startsWith('* ') || trimmed.startsWith('- ')) {
+            currentList.push(trimmed.slice(2).trim());
+        } else {
+            flushList(idx);
+            if (trimmed !== '') {
+                blocks.push(
+                    <p key={`p-${idx}`} className="genie-paragraph">
+                        {renderInlineBold(trimmed)}
+                    </p>
+                );
+            }
+        }
+    });
+    flushList('end');
+
+    return blocks;
+};
 
 const Genie = () => {
     const { name, shopname, token, handleLogout } = useContext(userContext);
@@ -29,6 +78,14 @@ const Genie = () => {
         const trimmed = (textToSend ?? input).trim();
         if (!trimmed || loading || !token) return;
 
+        const history = messages
+            .filter((msg) => !msg.isWelcome && !msg.isError && msg.text.trim() !== '')
+            .slice(-12)
+            .map((msg) => ({
+                role: msg.sender === 'user' ? 'user' : 'model',
+                text: msg.text,
+            }));
+
         setMessages((prev) => [...prev, { sender: 'user', text: trimmed }]);
         if (textToSend === undefined) {
             setInput('');
@@ -38,7 +95,7 @@ const Genie = () => {
         try {
             const response = await api.post(
                 '/genie/chat',
-                { message: trimmed },
+                { message: trimmed, history },
                 { headers: { authorization: `Bearer ${token}` } }
             );
             setMessages((prev) => [
@@ -124,7 +181,13 @@ const Genie = () => {
                                 <span className="genie-sender-label">
                                     {msg.sender === 'user' ? name || 'You' : 'Genie AI'}
                                 </span>
-                                <p className="genie-bubble-text">{msg.text}</p>
+                                <div className="genie-rich-text">
+                                    {msg.sender === 'user' ? (
+                                        <p className="genie-paragraph">{msg.text}</p>
+                                    ) : (
+                                        renderFormattedText(msg.text)
+                                    )}
+                                </div>
                             </div>
                         </div>
                     ))}
@@ -133,7 +196,7 @@ const Genie = () => {
                         <div className="genie-msg genie-msg-ai">
                             <div className="genie-bubble genie-bubble-ai genie-bubble-loading">
                                 <span className="genie-sender-label">Genie AI</span>
-                                <p className="genie-bubble-text">Checking your shop data and thinking...</p>
+                                <p className="genie-paragraph">Checking your shop data and thinking...</p>
                             </div>
                         </div>
                     )}

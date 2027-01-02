@@ -1590,6 +1590,27 @@ body {
   word-break: break-word;
 }
 
+.genie-rich-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.94rem;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.genie-paragraph {
+  margin: 0;
+}
+
+.genie-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .genie-input-bar {
   display: flex;
   gap: 10px;

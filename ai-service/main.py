@@ -1,4 +1,5 @@
 import os
+from typing import Literal
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel
 from dotenv import load_dotenv
@@ -20,9 +21,15 @@ client = genai.Client(api_key=GEMINI_API_KEY)
 app = FastAPI(title="SmartRetail AI - Genie Service")
 
 
+class ChatMessage(BaseModel):
+    role: Literal["user", "model"]
+    text: str
+
+
 class ChatRequest(BaseModel):
     userid: str
     message: str
+    history: list[ChatMessage] = []
 
 
 class ChatResponse(BaseModel):
@@ -64,9 +71,24 @@ def chat_with_genie(
 
     try:
         shop_tools = build_shop_tools(req.userid)
+        contents = [
+            types.Content(
+                role=item.role,
+                parts=[types.Part.from_text(text=item.text)],
+            )
+            for item in req.history[-12:]
+            if item.text.strip()
+        ]
+        contents.append(
+            types.Content(
+                role="user",
+                parts=[types.Part.from_text(text=req.message.strip())],
+            )
+        )
+
         response = client.models.generate_content(
             model=GEMINI_MODEL,
-            contents=req.message,
+            contents=contents,
             config=types.GenerateContentConfig(
                 system_instruction=SYSTEM_INSTRUCTION,
                 tools=shop_tools,

@@ -11,10 +11,22 @@ const INTERNAL_API_SECRET = process.env.INTERNAL_API_SECRET || '';
 
 genieRoutes.post('/genie/chat', authMiddleware, async (req, res) => {
     try {
-        const { message } = req.body;
+        const { message, history } = req.body;
         if (typeof message !== 'string' || message.trim() === '') {
             return res.status(400).json({ message: 'Message is required' });
         }
+
+        const safeHistory = Array.isArray(history)
+            ? history
+                .filter(
+                    (item) =>
+                        item &&
+                        (item.role === 'user' || item.role === 'model') &&
+                        typeof item.text === 'string' &&
+                        item.text.trim() !== ''
+                )
+                .slice(-12)
+            : [];
 
         const headers = { 'Content-Type': 'application/json' };
         if (INTERNAL_API_SECRET) {
@@ -27,6 +39,7 @@ genieRoutes.post('/genie/chat', authMiddleware, async (req, res) => {
             body: JSON.stringify({
                 userid: req.userid,
                 message: message.trim(),
+                history: safeHistory,
             }),
         });
 
