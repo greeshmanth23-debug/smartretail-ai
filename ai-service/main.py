@@ -18,6 +18,7 @@ if not GEMINI_API_KEY:
     raise RuntimeError("GEMINI_API_KEY is not set in ai-service/.env")
 
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+VOICE_GEMINI_MODEL = os.getenv("VOICE_GEMINI_MODEL", GEMINI_MODEL)
 INTERNAL_API_SECRET = os.getenv("INTERNAL_API_SECRET", "")
 
 client = genai.Client(api_key=GEMINI_API_KEY)
@@ -80,8 +81,32 @@ SYSTEM_INSTRUCTION = (
 )
 
 
+NUMBER_AND_TRIGGER_WORDS = {
+    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "20",
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    "eleven", "twelve", "thirteen", "fourteen", "fifteen", "twenty", "thirty", "forty", "fifty",
+    "hundred", "dozen", "half", "okati", "oka", "rendu", "moodu", "naalugu", "nalugu", "aidu",
+    "aaru", "edu", "yedu", "enimidi", "tommidi", "padi", "padhi", "padakondu", "padakundu",
+    "pannendu", "panrendu", "padamoodu", "padhnaalugu", "padanalugu", "padihenu", "padahaaru",
+    "padihedu", "paddhenimidi", "pandommidi", "iravai", "muppai", "nalabhai", "yaabhai",
+    "aravai", "debbai", "enabhai", "tombhai", "vanda", "nooru", "chalu", "chaalu", "done", "bill",
+    "చాలు", "ఒకటి", "రెండు", "మూడు", "నాలుగు", "ఐదు", "ఆరు", "ఏడు", "ఎనిమిది", "తొమ్మిది", "పది",
+    "పదకొండు", "పన్నెండు", "ఇరవై",
+}
+
+
 def _normalize_phrase(text: str) -> str:
     return " ".join(text.strip().lower().split())
+
+
+def _clean_product_phrase(text: str) -> str:
+    words = [w for w in _normalize_phrase(text).split() if not w.isdigit() and w not in NUMBER_AND_TRIGGER_WORDS]
+    return " ".join(words)
+
+
+def _contains_number_word(text: str) -> bool:
+    tokens = _normalize_phrase(text).split()
+    return any(t.isdigit() or t in NUMBER_AND_TRIGGER_WORDS for t in tokens)
 
 
 def _get_top_daily_products(db, userid: str, limit: int = 15) -> list[dict]:
@@ -103,7 +128,7 @@ def _save_voice_mappings(db, userid: str, mappings: list[tuple[str, dict]]) -> i
     saved = 0
     now = datetime.now(timezone.utc)
     for raw_phrase, product in mappings:
-        phrase = _normalize_phrase(raw_phrase)
+        phrase = _clean_product_phrase(raw_phrase)
         if not phrase or len(phrase) < 2:
             continue
         db["voice_memories"].update_one(
@@ -227,16 +252,21 @@ def parse_voice_bill(
     ]
 
     top_daily = _get_top_daily_products(db, req.userid)
-    learned_memories = list(
-        db["voice_memories"].find({"userid": req.userid}).sort("hits", -1).limit(30)
+    raw_memories = list(
+        db["voice_memories"].find({"userid": req.userid}).sort("hits", -1).limit(50)
     )
+    # Ignore any legacy aliases that accidentally included number words like 'rendu'
+    learned_memories = [
+        m for m in raw_memories
+        if m.get("phrase") and not _contains_number_word(m["phrase"])
+    ][:30]
 
     products_by_id = {p["productid"]: p for p in product_catalog}
     products_by_name = {p["productname"].strip().lower(): p for p in product_catalog}
     alias_to_product = {}
     for mem in learned_memories:
         pid = mem.get("productid")
-        if pid in products_by_id and mem.get("phrase"):
+        if pid in products_by_id:
             alias_to_product[_normalize_phrase(mem["phrase"])] = products_by_id[pid]
 
     clean_mime = req.mime_type.split(";")[0].strip() or "audio/webm"
@@ -273,39 +303,48 @@ def parse_voice_bill(
         f"You are transcribing a noisy retail store voice order for \"{shop_name}\". "
         "Focus ONLY on the primary speaker closest to the microphone and ignore background shop chatter, "
         "vehicles, or fan noise. The speaker may use English, Telugu (script or Romanized), or a mix of both.\n\n"
-        "Common Telugu / Indian English number words to convert to integers:\n"
-        "- okati / oka / ఒకటి = 1\n"
-        "- rendu / రెండు / to / too = 2\n"
-        "- moodu / మూడు = 3\n"
-        "- naalugu / nalugu / నాలుగు = 4\n"
-        "- aidu / ఐదు = 5\n"
-        "- aaru / ఆరు = 6\n"
-        "- edu / ఏడు = 7\n"
-        "- enimidi / ఎనిమిది = 8\n"
-        "- tommidi / తొమ్మిది = 9\n"
-        "- padi / పది = 10\n"
-        "- dozen = 12, half dozen = 6\n\n"
+        "Telugu / Indian English number dictionary (convert accurately to integers, including 10+):\n"
+        "- 1: okati / oka / ఒకటి / one\n"
+        "- 2: rendu / రెండు / two / to / too\n"
+        "- 3: moodu / మూడు / three\n"
+        "- 4: naalugu / nalugu / నాలుగు / four\n"
+        "- 5: aidu / ఐదు / five\n"
+        "- 6: aaru / ఆరు / six\n"
+        "- 7: edu / yedu / ఏడు / seven\n"
+        "- 8: enimidi / ఎనిమిది / eight\n"
+        "- 9: tommidi / తొమ్మిది / nine\n"
+        "- 10: padi / padhi / పది / ten\n"
+        "- 11: padakondu / padakundu / పదకొండు / eleven\n"
+        "- 12: pannendu / panrendu / పన్నెండు / twelve / dozen\n"
+        "- 13: padamoodu / పదమూడు / thirteen\n"
+        "- 14: padhnaalugu / padanalugu / పద్నాలుగు / fourteen\n"
+        "- 15: padihenu / పదిహేను / fifteen\n"
+        "- 16: padahaaru / పదహారు / sixteen\n"
+        "- 17: padihedu / పదిహేడు / seventeen\n"
+        "- 18: paddhenimidi / పద్దెనిమిది / eighteen\n"
+        "- 19: pandommidi / పందొమ్మిది / nineteen\n"
+        "- 20: iravai / ఇరవై / twenty (e.g. iravai okati=21, iravai aidu=25)\n"
+        "- 30: muppai / ముప్పై, 40: nalabhai / నలభై, 50: yaabhai / యాభై, 60: aravai, 70: debbai, 80: enabhai, 90: tombhai, 100: vanda / nooru\n\n"
         f"Most Frequently Billed Daily Items in \"{shop_name}\" (prefer these when noisy speech sounds close):\n"
         f"{top_daily_lines}\n\n"
-        f"Learned Spoken Aliases Specific to \"{shop_name}\":\n"
+        f"Learned Product Name Aliases Specific to \"{shop_name}\":\n"
         f"{alias_lines}\n\n"
         "Full Store Product Catalog (match singular/plural, phonetic spellings in noise, and Telugu names):\n"
         f"{catalog_lines}\n\n"
         "Registered Customers:\n"
         f"{customer_lines}\n\n"
         "Instructions:\n"
-        "1. Write the COMPLETE verbatim words heard in `transcript`, INCLUDING trailing finish words like 'done', 'chalu', 'chaalu', 'bill', or 'చాలు' — never drop them from `transcript`.\n"
-        "2. For each requested item matching a learned alias or catalog product, output its exact `productid`, "
-        "exact `productname` from the catalog, and integer `quantity` (use 1 only if no number was spoken).\n"
-        "3. Put `customer_id` ONLY if a registered customer name was clearly spoken, otherwise null.\n"
-        "4. If the speaker says 'chalu', 'chaalu', 'చాలు', 'done', or 'bill' to finish the order, "
-        "set `should_finalize` to true and do NOT treat those words as product names in `unmatched`.\n"
-        "5. Put any spoken item NOT in the catalog (excluding finish words like chalu/done/bill) into `unmatched`."
+        "1. First listen carefully and write the COMPLETE verbatim words heard in `transcript` (including trailing finish words like 'done', 'chalu', 'chaalu', 'bill', or 'చాలు').\n"
+        "2. Extract EVERY separate item mentioned in the order (do not merge or drop items when multiple products are spoken).\n"
+        "3. Pay extra attention to the EXACT quantity spoken for each item — listen carefully to distinguish 5 vs 8, 10 (padi/padhi) vs 11 (padakondu/padakundu) vs 12 (pannendu), etc. NEVER assume or repeat quantity 2 unless 'two'/'rendu'/'2' was clearly spoken for that item.\n"
+        "4. Put `customer_id` ONLY if a registered customer name was clearly spoken, otherwise null.\n"
+        "5. If the speaker says 'chalu', 'chaalu', 'చాలు', 'done', or 'bill' to finish the order, set `should_finalize` to true and do NOT put those words in `unmatched`.\n"
+        "6. Put any spoken item NOT in the catalog (excluding finish words) into `unmatched`."
     )
 
     try:
         response = client.models.generate_content(
-            model=GEMINI_MODEL,
+            model=VOICE_GEMINI_MODEL,
             contents=[
                 types.Part.from_bytes(data=audio_bytes, mime_type=clean_mime),
                 prompt,
