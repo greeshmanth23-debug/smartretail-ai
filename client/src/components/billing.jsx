@@ -323,6 +323,10 @@ const Billing = () => {
         try {
             const audioCtx = new AudioCtx();
             audioCtxRef.current = audioCtx;
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume().catch(() => {});
+            }
+
             const source = audioCtx.createMediaStreamSource(stream);
             const analyser = audioCtx.createAnalyser();
             analyser.fftSize = 1024;
@@ -330,6 +334,8 @@ const Billing = () => {
 
             const dataArray = new Uint8Array(analyser.fftSize);
             let hasSpoken = false;
+            let noiseFloor = null;
+            let peakRms = 0;
             let lastSoundAt = Date.now();
             const startedAt = Date.now();
 
@@ -347,14 +353,43 @@ const Billing = () => {
                 const rms = Math.sqrt(sumSq / dataArray.length);
                 const now = Date.now();
 
-                if (rms > 0.025) {
-                    hasSpoken = true;
+                // Calibrate room noise floor during the first 400ms
+                if (now - startedAt < 400) {
+                    noiseFloor = noiseFloor === null ? rms : Math.min(noiseFloor, rms) * 0.7 + rms * 0.3;
+                    return;
+                }
+
+                const baseNoise = Math.max(noiseFloor ?? 0.01, 0.008);
+                const speechStartThreshold = Math.max(baseNoise * 2.0, 0.02);
+
+                if (!hasSpoken) {
+                    if (rms > speechStartThreshold) {
+                        hasSpoken = true;
+                        peakRms = rms;
+                        lastSoundAt = now;
+                    } else {
+                        noiseFloor = baseNoise * 0.9 + rms * 0.1;
+                        if (now - startedAt >= 10000) {
+                            stopSilenceWatcher();
+                            setRecording(false);
+                            recorder.stop();
+                        }
+                    }
+                    return;
+                }
+
+                if (rms > peakRms) {
+                    peakRms = rms;
+                }
+                const activeSpeechThreshold = Math.max(
+                    baseNoise * 1.6,
+                    baseNoise + (peakRms - baseNoise) * 0.25
+                );
+
+                if (rms > activeSpeechThreshold) {
                     lastSoundAt = now;
-                } else if (hasSpoken && now - lastSoundAt >= 1800) {
-                    stopSilenceWatcher();
-                    setRecording(false);
-                    recorder.stop();
-                } else if (!hasSpoken && now - startedAt >= 10000) {
+                } else if (now - lastSoundAt >= 1400) {
+                    console.log('Auto-stopped after pause', { baseNoise, peakRms, rms });
                     stopSilenceWatcher();
                     setRecording(false);
                     recorder.stop();
