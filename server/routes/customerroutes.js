@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'crypto';
 import mongoose from 'mongoose';
 import customerModel from '../models/customer.js';
 import authMiddleware from '../middlewares/Authmiddleware.js';
@@ -14,7 +15,7 @@ customerRoutes.post('/addcustomer', authMiddleware, async (req, res) => {
             return res.status(400).json({ message: 'Customer already exists' });
         }
 
-        const customerid = `${Date.now()}${Math.floor(100 + Math.random() * 900)}`;
+        const customerid = crypto.randomUUID();
         const newCustomer = new customerModel({
             userid,
             customerid,

@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'crypto';
 import mongoose from 'mongoose';
 import productModel from '../models/product.js';
 import Bill from '../models/bill.js';
@@ -15,7 +16,7 @@ productRoutes.post('/addproduct', authMiddleware, async (req, res) => {
         if (existingProduct) {
             return res.status(400).json({ message: 'Product already exists' });
         }
-        const productid = `${Date.now()}${Math.floor(100 + Math.random() * 900)}`;
+        const productid = crypto.randomUUID();
         const newproduct = new productModel({
             productid,
             productname,

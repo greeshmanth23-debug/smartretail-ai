@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useState } from 'react';
-import axios from 'axios';
+import api from '../utils/api';
 import userContext from '../context';
 
 const Admin = () => {
@@ -13,7 +13,7 @@ const Admin = () => {
         if (!token) return;
         try {
             setLoading(true);
-            const response = await axios.get('http://localhost:5001/admin/users', {
+            const response = await api.get('/admin/users', {
                 headers: { authorization: `Bearer ${token}` },
             });
             setUsers(response.data || []);
@@ -41,7 +41,7 @@ const Admin = () => {
 
         try {
             setDeletingId(user.userid);
-            await axios.delete(`http://localhost:5001/admin/users/${user.userid}`, {
+            await api.delete(`/admin/users/${user.userid}`, {
                 headers: { authorization: `Bearer ${token}` },
             });
             setUsers((prev) => prev.filter((item) => item.userid !== user.userid));

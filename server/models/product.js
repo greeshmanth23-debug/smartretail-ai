@@ -4,7 +4,6 @@ const productSchema = new mongoose.Schema({
     productid: {
         type: String,
         required: true,
-        unique: true,
     },
     productname: String,
     price: Number,
@@ -15,5 +14,7 @@ const productSchema = new mongoose.Schema({
     category: String,
     purchase_cost: Number
 }, { timestamps: true });
+
+productSchema.index({ userid: 1, productid: 1 }, { unique: true });
 
 export default mongoose.model('Product', productSchema);

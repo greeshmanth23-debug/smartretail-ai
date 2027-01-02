@@ -1,5 +1,5 @@
 import { useState, useContext, useEffect } from "react";
-import axios from "axios";
+import api from "../utils/api";
 import userContext from "../context";
 
 const CATEGORIES = [
@@ -26,7 +26,7 @@ const Billing = () => {
     const getallproducts = async () => {
         if (!userid || !token) return;
         try {
-            const response = await axios.get(`http://localhost:5001/getallproducts/${userid}`, {
+            const response = await api.get(`/getallproducts/${userid}`, {
                 headers: { authorization: `Bearer ${token}` },
             });
             setProducts(response.data);
@@ -38,7 +38,7 @@ const Billing = () => {
     const getallcustomers = async () => {
         if (!userid || !token) return;
         try {
-            const response = await axios.get(`http://localhost:5001/getallcustomers/${userid}`, {
+            const response = await api.get(`/getallcustomers/${userid}`, {
                 headers: { authorization: `Bearer ${token}` },
             });
             setCustomers(response.data);
@@ -84,7 +84,7 @@ const Billing = () => {
                 alert("Cart is empty");
                 return;
             }
-            const response = await axios.post(`http://localhost:5001/generatebill/${userid}`, { cart, total, customerid: selectedcustomer }, {
+            const response = await api.post(`/generatebill/${userid}`, { cart, total, customerid: selectedcustomer }, {
                 headers: { authorization: `Bearer ${token}` },
             });
             alert("bill generated successfully");
@@ -101,7 +101,7 @@ const Billing = () => {
     const getbillno = async () => {
         if (!userid || !token) return;
         try {
-            const response = await axios.get(`http://localhost:5001/getbillno/${userid}`, {
+            const response = await api.get(`/getbillno/${userid}`, {
                 headers: { authorization: `Bearer ${token}` },
             });
             setBillno(response.data.billno);

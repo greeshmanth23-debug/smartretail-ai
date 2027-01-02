@@ -1,7 +1,7 @@
 import React, { useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import userContext from '../context';
-import axios from 'axios';
+import api from '../utils/api';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend, LineChart, Line } from 'recharts';
 
 const PIE_COLORS = ['#2563eb', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16'];
@@ -119,7 +119,7 @@ const Dashboard = () => {
   }
   const getSalesondate = async (date) => {
     try {
-      const response = await axios.get(`http://localhost:5001/sales/${userid}/${date}`, {
+      const response = await api.get(`/sales/${userid}/${date}`, {
         headers: { authorization: `Bearer ${token}` },
       });
       return response.data;
@@ -133,7 +133,7 @@ const Dashboard = () => {
     if (!userid || !token) return;
     try {
       const allproductsales = [];
-      const products = await axios.get(`http://localhost:5001/getproducts/${userid}`, {
+      const products = await api.get(`/getproducts/${userid}`, {
         headers: { authorization: `Bearer ${token}` },
       });
       for (const product of products.data) {
@@ -153,7 +153,7 @@ const Dashboard = () => {
 
   const getproductsales = async (productid) => {
     try {
-      const response = await axios.get(`http://localhost:5001/productsales/${userid}/${productid}`, {
+      const response = await api.get(`/productsales/${userid}/${productid}`, {
         headers: { authorization: `Bearer ${token}` },
       });
       return response.data;
@@ -168,7 +168,7 @@ const Dashboard = () => {
     if (!userid || !token) return;
     try {
       const list = [];
-      const response = await axios.get(`http://localhost:5001/getproductsales/${userid}`, {
+      const response = await api.get(`/getproductsales/${userid}`, {
         headers: { authorization: `Bearer ${token}` },
       });
       for (const point of response.data) {
@@ -184,7 +184,7 @@ const Dashboard = () => {
   const getinventoryvalue = async () => {
     if (!userid || !token) return;
     try {
-      const response = await axios.get(`http://localhost:5001/productanalytics/${userid}`, {
+      const response = await api.get(`/productanalytics/${userid}`, {
         headers: { authorization: `Bearer ${token}` },
       });
       setInventoryValue(response.data?.data || []);

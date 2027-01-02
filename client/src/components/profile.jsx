@@ -1,6 +1,6 @@
 import React, { useState, useContext } from 'react';
 import userContext from '../context';
-import axios from 'axios';
+import api from '../utils/api';
 
 const Profile = () => {
     const { name, setName, userid, shopname, setShopname, emailid, setEmailid, token, handleLogout } = useContext(userContext);
@@ -44,7 +44,7 @@ const Profile = () => {
                 if (passwordValue.length > 0) {
                     payload.pass = passwordValue;
                 }
-                await axios.put('http://localhost:5001/update', payload, {
+                await api.put('/update', payload, {
                     headers: { authorization: `Bearer ${token}` },
                 });
                 setName(trimmedName);

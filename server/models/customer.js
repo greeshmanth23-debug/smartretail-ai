@@ -8,7 +8,6 @@ const customerSchema = new mongoose.Schema({
     customerid: {
         type: String,
         required: true,
-        unique: true
     },
     customername: {
         type: String,
@@ -19,5 +18,7 @@ const customerSchema = new mongoose.Schema({
         required: true
     }
 }, { timestamps: true });
+
+customerSchema.index({ userid: 1, customerid: 1 }, { unique: true });
 
 export default mongoose.model("customer", customerSchema);

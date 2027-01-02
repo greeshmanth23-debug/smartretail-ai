@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import api from '../utils/api';
 import userContext from '../context';
 import { downloadReportPdf, formatDateFilterSubtitle } from '../utils/downloadPdf';
 
@@ -15,7 +15,7 @@ const Salesreport = () => {
     const getallbills = async () => {
         if (!userid || !token) return;
         try {
-            const response = await axios.get(`http://localhost:5001/getallbills/${userid}`, {
+            const response = await api.get(`/getallbills/${userid}`, {
                 headers: { authorization: `Bearer ${token}` },
             });
             if (response.data) {
@@ -30,7 +30,7 @@ const Salesreport = () => {
     const getallcustomers = async () => {
         if (!userid || !token) return;
         try {
-            const response = await axios.get(`http://localhost:5001/getallcustomers/${userid}`, {
+            const response = await api.get(`/getallcustomers/${userid}`, {
                 headers: { authorization: `Bearer ${token}` },
             });
             if (response.data) {

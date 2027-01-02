@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import api from '../utils/api';
 import userContext from '../context';
 import { downloadReportPdf, formatDateFilterSubtitle } from '../utils/downloadPdf';
 
@@ -16,8 +16,8 @@ const Customersreport = () => {
         if (!userid || !token) return;
 
         try {
-            const response = await axios.get(
-                `http://localhost:5001/getallcustomers/${userid}`,
+            const response = await api.get(
+                `/getallcustomers/${userid}`,
                 { headers: { authorization: `Bearer ${token}` } }
             );
 
@@ -46,8 +46,8 @@ const Customersreport = () => {
 
     const getnoofbills = async (customerid) => {
         try {
-            const response = await axios.get(
-                `http://localhost:5001/getnoofbills/${customerid}`,
+            const response = await api.get(
+                `/getnoofbills/${customerid}`,
                 { headers: { authorization: `Bearer ${token}` } }
             );
 

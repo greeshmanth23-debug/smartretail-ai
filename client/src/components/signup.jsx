@@ -1,6 +1,6 @@
 import React from 'react';
 import { useState } from 'react';
-import axios from 'axios';
+import api from '../utils/api';
 import { useNavigate,Link } from 'react-router-dom';
 
 const Signup = () => {
@@ -13,7 +13,7 @@ const Signup = () => {
   const handlesignup = async (e) => {
     e.preventDefault();
     try {
-      const response = await axios.post('http://localhost:5001/signup', { username, shopname, mobilenumber, email, password });
+      const response = await api.post('/signup', { username, shopname, mobilenumber, email, password });
       if (response.data.message === "success") {
         alert("User created successfully");
         navigate('/');

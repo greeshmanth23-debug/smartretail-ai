@@ -1,5 +1,5 @@
 import { useState, useContext, useEffect } from "react";
-import axios from "axios";
+import api from "../utils/api";
 import userContext from "../context";
 
 const Customers = () => {
@@ -15,7 +15,7 @@ const Customers = () => {
     const getallcustomers = async () => {
         if (!userid || !token) return;
         try {
-            const response = await axios.get(`http://localhost:5001/getallcustomers/${userid}`, {
+            const response = await api.get(`/getallcustomers/${userid}`, {
                 headers: { authorization: `Bearer ${token}` },
             });
             setCustomers(response.data);
@@ -34,7 +34,7 @@ const Customers = () => {
 
         if (customername.trim() !== '' && customerphone.trim() !== '') {
             try {
-                await axios.post('http://localhost:5001/addcustomer', {
+                await api.post('/addcustomer', {
                     customername: customername.trim(),
                     customerphone: customerphone.trim(),
                     userid,
@@ -60,7 +60,7 @@ const Customers = () => {
 
     const deleteCustomerFromDb = async (customer) => {
         const id = customer.customerid || customer._id;
-        await axios.delete(`http://localhost:5001/deletecustomer/${id}`, {
+        await api.delete(`/deletecustomer/${id}`, {
             headers: { authorization: `Bearer ${token}` },
         });
         await getallcustomers();

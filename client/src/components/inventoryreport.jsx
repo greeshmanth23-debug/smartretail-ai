@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import api from '../utils/api';
 import userContext from '../context';
 import { downloadReportPdf, formatDateFilterSubtitle } from '../utils/downloadPdf';
 
@@ -14,7 +14,7 @@ const Inventoryreport = () => {
     const getinventory = async () => {
         if (!userid || !token) return;
         try {
-            const response = await axios.get(`http://localhost:5001/getallproducts/${userid}`, {
+            const response = await api.get(`/getallproducts/${userid}`, {
                 headers: { authorization: `Bearer ${token}` },
             });
             if (response.data) {

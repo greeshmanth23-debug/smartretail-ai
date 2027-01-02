@@ -1,5 +1,5 @@
 import { useState, useContext, useEffect } from "react";
-import axios from "axios";
+import api from "../utils/api";
 import userContext from "../context";
 
 const CATEGORIES = [
@@ -31,7 +31,7 @@ const Inventory = () => {
     const getallproducts = async () => {
         if (!userid || !token) return;
         try {
-            const response = await axios.get(`http://localhost:5001/getallproducts/${userid}`, {
+            const response = await api.get(`/getallproducts/${userid}`, {
                 headers: { authorization: `Bearer ${token}` },
             });
             setProducts(response.data);
@@ -59,7 +59,7 @@ const Inventory = () => {
             category !== ''
         ) {
             try {
-                await axios.post('http://localhost:5001/addproduct', {
+                await api.post('/addproduct', {
                     productname,
                     productprice: Number(productprice),
                     productquantity: Number(productquantity),
@@ -95,7 +95,7 @@ const Inventory = () => {
 
     const deleteProductFromDb = async (product) => {
         const id = product.productid || product._id;
-        await axios.delete(`http://localhost:5001/deleteproduct/${id}`, {
+        await api.delete(`/deleteproduct/${id}`, {
             headers: { authorization: `Bearer ${token}` },
         });
         await getallproducts();
