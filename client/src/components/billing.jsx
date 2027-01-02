@@ -14,13 +14,41 @@ const CATEGORIES = [
 
 const Billing = () => {
     const { userid, token, handleLogout } = useContext(userContext);
+    const cartStorageKey = userid ? `billing_cart_${userid}` : null;
+    const customerStorageKey = userid ? `billing_customer_${userid}` : null;
+
     const [products, setProducts] = useState([]);
     const [customers, setCustomers] = useState([]);
-    const [selectedcustomer, setSelectedCustomer] = useState("none");
+    const [selectedcustomer, setSelectedCustomer] = useState(() => {
+        if (!customerStorageKey) return "none";
+        return localStorage.getItem(customerStorageKey) || "none";
+    });
     const [searchQuery, setSearchQuery] = useState('');
     const [filterCategory, setFilterCategory] = useState('');
-    const [cart, setCart] = useState([]);
-    const [total, setTotal] = useState(0);
+    const [cart, setCart] = useState(() => {
+        if (!cartStorageKey) return [];
+        try {
+            const saved = localStorage.getItem(cartStorageKey);
+            const parsed = saved ? JSON.parse(saved) : [];
+            return Array.isArray(parsed) ? parsed : [];
+        } catch {
+            return [];
+        }
+    });
+    const [total, setTotal] = useState(() => {
+        if (!cartStorageKey) return 0;
+        try {
+            const saved = localStorage.getItem(cartStorageKey);
+            const parsed = saved ? JSON.parse(saved) : [];
+            if (!Array.isArray(parsed)) return 0;
+            return parsed.reduce(
+                (sum, item) => sum + Number(item.productprice) * Number(item.count),
+                0
+            );
+        } catch {
+            return 0;
+        }
+    });
     const [billno, setBillno] = useState(0);
     const [recording, setRecording] = useState(false);
     const [voiceLoading, setVoiceLoading] = useState(false);
@@ -147,6 +175,18 @@ const Billing = () => {
         getallcustomers();
         getbillno();
     }, [userid, token]);
+
+    useEffect(() => {
+        if (cartStorageKey) {
+            localStorage.setItem(cartStorageKey, JSON.stringify(cart));
+        }
+    }, [cart, cartStorageKey]);
+
+    useEffect(() => {
+        if (customerStorageKey) {
+            localStorage.setItem(customerStorageKey, selectedcustomer);
+        }
+    }, [selectedcustomer, customerStorageKey]);
 
     useEffect(() => {
         return () => {
@@ -427,7 +467,12 @@ const Billing = () => {
             mediaStreamRef.current = stream;
             audioChunksRef.current = [];
 
-            const recorder = new MediaRecorder(stream);
+            let recorder;
+            try {
+                recorder = new MediaRecorder(stream, { audioBitsPerSecond: 128000 });
+            } catch {
+                recorder = new MediaRecorder(stream);
+            }
             mediaRecorderRef.current = recorder;
 
             recorder.ondataavailable = (event) => {

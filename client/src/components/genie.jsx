@@ -64,11 +64,34 @@ const renderFormattedText = (text) => {
 };
 
 const Genie = () => {
-    const { name, shopname, token, handleLogout } = useContext(userContext);
-    const [messages, setMessages] = useState(() => [getWelcomeMessage(name, shopname)]);
+    const { userid, name, shopname, token, handleLogout } = useContext(userContext);
+    const chatStorageKey = userid ? `genie_chat_${userid}` : null;
+
+    const [messages, setMessages] = useState(() => {
+        if (chatStorageKey) {
+            try {
+                const saved = localStorage.getItem(chatStorageKey);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        return parsed;
+                    }
+                }
+            } catch {
+                // ignore malformed storage
+            }
+        }
+        return [getWelcomeMessage(name, shopname)];
+    });
     const [input, setInput] = useState('');
     const [loading, setLoading] = useState(false);
     const messagesEndRef = useRef(null);
+
+    useEffect(() => {
+        if (chatStorageKey) {
+            localStorage.setItem(chatStorageKey, JSON.stringify(messages.slice(-40)));
+        }
+    }, [messages, chatStorageKey]);
 
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });

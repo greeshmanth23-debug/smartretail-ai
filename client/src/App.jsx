@@ -27,6 +27,7 @@ const App = () => {
 
   const handleLogout = (expired = false) => {
     const hadToken = Boolean(localStorage.getItem('token'));
+    const currentUserId = localStorage.getItem('userid');
     setUserid(null);
     setName(null);
     setShopname(null);
@@ -40,6 +41,11 @@ const App = () => {
     localStorage.removeItem('role');
     localStorage.removeItem('pass');
     localStorage.removeItem('token');
+    if (currentUserId) {
+      localStorage.removeItem(`billing_cart_${currentUserId}`);
+      localStorage.removeItem(`billing_customer_${currentUserId}`);
+      localStorage.removeItem(`genie_chat_${currentUserId}`);
+    }
     if (expired && hadToken) {
       alert('Session expired. Please log in again.');
     }
